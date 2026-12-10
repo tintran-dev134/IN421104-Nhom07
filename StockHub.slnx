@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StockHub.API/StockHub.API.csproj" />
+    <Project Path="src/StockHub.Application/StockHub.Application.csproj" />
+    <Project Path="src/StockHub.Domain/StockHub.Domain.csproj" />
+    <Project Path="src/StockHub.Infrastructure/StockHub.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StockHub.Tests/StockHub.Tests.csproj" />
+  </Folder>
+</Solution>

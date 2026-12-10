@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: stockhub-postgres
+    environment:
+      POSTGRES_USER: stockhub
+      POSTGRES_PASSWORD: stockhub_dev_password
+      POSTGRES_DB: stockhub
+    ports:
+      - "5432:5432"
+    volumes:
+      - stockhub_pgdata:/var/lib/postgresql/data
+
+volumes:
+  stockhub_pgdata:
