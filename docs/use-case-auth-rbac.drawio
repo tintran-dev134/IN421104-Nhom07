@@ -1,0 +1,87 @@
+<mxfile host="app.diagrams.net" modified="2026-12-14T09:35:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="uc-auth-rbac" name="Use Case Auth &amp; RBAC">
+    <mxGraphModel dx="1100" dy="720" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="700" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- System Boundary -->
+        <mxCell id="sys" value="StockHub — Module Auth, User &amp; Phân quyền kho" style="shape=rect;html=1;verticalAlign=top;fontStyle=1;fontSize=14;fillColor=#f8f9fa;strokeColor=#333333;strokeWidth=2;spacingTop=10;" vertex="1" parent="1">
+          <mxGeometry x="250" y="50" width="560" height="540" as="geometry" />
+        </mxCell>
+
+        <!-- Actors -->
+        <mxCell id="actor-staff" value="Thủ kho&#xa;(Staff)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontStyle=1;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="80" y="130" width="40" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="actor-accountant" value="Kế toán&#xa;(Accountant)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontStyle=1;fontSize=12;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="80" y="340" width="40" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="actor-manager" value="Quản lý&#xa;(Manager)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontStyle=1;fontSize=12;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="930" y="250" width="40" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Use Cases -->
+        <mxCell id="uc1" value="UC-Auth-01:&#xa;Đăng nhập (Argon2id + JWT)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e78;strokeWidth=1.5;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="320" y="110" width="210" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="uc2" value="UC-Auth-02:&#xa;Làm mới &amp; Thu hồi Token" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e78;strokeWidth=1.5;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="320" y="220" width="210" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="uc3" value="UC-User-01:&#xa;Tạo &amp; Quản lý tài khoản (3 Role)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e78;strokeWidth=1.5;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="560" y="310" width="220" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="uc4" value="UC-RBAC-01:&#xa;Gán kho phụ trách (UserWarehouses)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#1f4e78;strokeWidth=1.5;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="560" y="420" width="220" height="70" as="geometry" />
+        </mxCell>
+
+        <mxCell id="uc5" value="UC-RBAC-02:&#xa;Kiểm tra quyền kho (Chống IDOR)" style="ellipse;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;strokeWidth=1.5;fontSize=12;" vertex="1" parent="1">
+          <mxGeometry x="290" y="470" width="220" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- Staff Associations -->
+        <mxCell id="e-staff-uc1" style="endArrow=none;html=1;strokeWidth=1.2;" edge="1" parent="1" source="actor-staff" target="uc1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-staff-uc2" style="endArrow=none;html=1;strokeWidth=1.2;" edge="1" parent="1" source="actor-staff" target="uc2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-staff-uc5" style="endArrow=none;html=1;strokeWidth=1.2;" edge="1" parent="1" source="actor-staff" target="uc5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Accountant Associations -->
+        <mxCell id="e-acc-uc1" style="endArrow=none;html=1;strokeWidth=1.2;" edge="1" parent="1" source="actor-accountant" target="uc1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-acc-uc2" style="endArrow=none;html=1;strokeWidth=1.2;" edge="1" parent="1" source="actor-accountant" target="uc2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Manager Associations -->
+        <mxCell id="e-mgr-uc1" style="endArrow=none;html=1;strokeWidth=1.2;" edge="1" parent="1" source="actor-manager" target="uc1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-mgr-uc2" style="endArrow=none;html=1;strokeWidth=1.2;" edge="1" parent="1" source="actor-manager" target="uc2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-mgr-uc3" style="endArrow=none;html=1;strokeWidth=1.2;" edge="1" parent="1" source="actor-manager" target="uc3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-mgr-uc4" style="endArrow=none;html=1;strokeWidth=1.2;" edge="1" parent="1" source="actor-manager" target="uc4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Relationship between UC-RBAC-02 and UC-RBAC-01 -->
+        <mxCell id="e-inc" value="&amp;lt;&amp;lt;uses&amp;gt;&amp;gt;" style="endArrow=open;dashed=1;html=1;strokeWidth=1.2;endSize=10;" edge="1" parent="1" source="uc5" target="uc4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
