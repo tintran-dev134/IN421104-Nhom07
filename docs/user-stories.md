@@ -35,3 +35,32 @@
   - **Tiêu chí nghiệm thu**:
     1. **Given** `Manager` gán Kho A cho Thủ kho 1 qua `PUT /api/users/{userId}/warehouses`, **When** Thủ kho 1 gọi API xem/tạo/sửa dữ liệu thuộc Kho A, **Then** hệ thống xác thực `sub` từ JWT khớp `UserWarehouses` và cho phép thực hiện (`200 OK`).
     2. **Given** Thủ kho 1 chỉ được gán Kho A, **When** Thủ kho 1 đổi `warehouseId` hoặc `voucherId` trên URL sang Kho B (hoặc truyền `userId` giả mạo trong body), **Then** hệ thống bỏ qua `userId` từ client, chỉ dùng `sub` từ JWT và trả `403 Forbidden` (`ProblemDetails`).
+
+---
+
+## Module Gửi Duyệt & Duyệt Phiếu 1 Lần (TV4)
+
+- **US-09 (Thủ kho — Gửi duyệt phiếu & Sinh liên kết bảo mật 1 lần)**:
+  - *Là* một Thủ kho (`Staff`), *tôi muốn* gửi duyệt một phiếu nhập/xuất ở trạng thái `Draft`, *để* hệ thống sinh liên kết duyệt dùng một lần và tự động gửi thông báo đến Kế toán (`Accountant`) qua kênh phù hợp.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** Thủ kho đã đăng nhập, được gán quyền kho chứa phiếu (`UserWarehouses`), và phiếu đang ở trạng thái `Draft` có ít nhất 1 mặt hàng (`Quantity > 0`), **When** gửi yêu cầu `POST /api/approvals/vouchers/{voucherId}/submit`, **Then** hệ thống chuyển trạng thái phiếu sang `PendingApproval`, sinh token ngẫu nhiên 32 bytes (`RandomNumberGenerator`), lưu `SHA-256(rawToken)` vào `ApprovalTokens` (`ExpiresAt = UtcNow + 24h`, `IsUsed = false`), gọi **Factory Pattern** gửi thông báo kèm link duyệt cho Kế toán và trả `200 OK`.
+    2. **Given** Thủ kho gửi duyệt phiếu thuộc kho mình **không** được gán quyền (IDOR), **When** gọi `POST /api/approvals/vouchers/{voucherId}/submit`, **Then** hệ thống kiểm tra `sub` từ JWT không khớp `UserWarehouses` và trả `403 Forbidden` (`ProblemDetails`).
+    3. **Given** phiếu không ở trạng thái `Draft` (đã `PendingApproval`, `Approved` hoặc `Rejected`), **When** Thủ kho gửi duyệt lại, **Then** hệ thống từ chối và trả `409 Conflict` (`ProblemDetails`).
+
+- **US-10 (Kế toán — Duyệt phiếu Nhập/Xuất qua link 1 lần & Đảm bảo tồn kho không âm)**:
+  - *Là* một Kế toán (`Accountant`), *tôi muốn* duyệt phiếu nhập/xuất thông qua liên kết bảo mật dùng một lần, *để* cập nhật tồn kho chính xác theo loại phiếu (Nhập/Xuất) mà không bao giờ làm tồn kho bị âm hoặc xử lý trùng lặp.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** liên kết chứa `rawToken` hợp lệ (`SHA-256` khớp bản ghi `ApprovalTokens`, `IsUsed = false`, `ExpiresAt > UtcNow`) và phiếu đang ở trạng thái `PendingApproval`, **When** Kế toán gọi `POST /api/approvals/approve` kèm token, **Then** trong cùng một **DB Transaction** (có khóa lạc quan `xmin`), hệ thống đánh dấu `IsUsed = true`, `UsedAt = UtcNow`, chuyển phiếu sang `Approved`, dùng **Strategy Pattern** cập nhật `WarehouseStocks` (phiếu `Import`: cộng tồn; phiếu `Export`: trừ tồn khi `Quantity >= số lượng xuất`), gọi `SaveChangesAsync` 1 lần và trả `200 OK`.
+    2. **Given** phiếu là phiếu `Export` và số lượng xuất lớn hơn tồn kho hiện tại (`Quantity - ExportQty < 0`), **When** Kế toán gọi `POST /api/approvals/approve`, **Then** hệ thống ném lỗi nghiệp vụ, **rollback** toàn bộ transaction (không đánh dấu token đã dùng, không đổi trạng thái phiếu, giữ tồn kho `>= 0`) và trả `400 Bad Request` / `409 Conflict` theo chuẩn `ProblemDetails`.
+    3. **Given** hai yêu cầu duyệt đồng thời cùng tác động vào một dòng `WarehouseStocks` (xung đột `xmin`), **When** transaction thứ hai lưu dữ liệu, **Then** PostgreSQL/EF Core phát hiện `DbUpdateConcurrencyException`, rollback an toàn và trả `409 Conflict` (`ProblemDetails`).
+
+- **US-11 (Kế toán — Từ chối phiếu qua link 1 lần)**:
+  - *Là* một Kế toán (`Accountant`), *tôi muốn* từ chối phiếu nhập/xuất qua liên kết bảo mật dùng một lần kèm lý do, *để* Thủ kho biết và không làm thay đổi tồn kho.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** `rawToken` hợp lệ (`IsUsed = false`, còn hạn) và phiếu đang `PendingApproval`, **When** Kế toán gọi `POST /api/approvals/reject` kèm token và lý do từ chối, **Then** hệ thống đánh dấu `IsUsed = true`, `UsedAt = UtcNow`, chuyển trạng thái phiếu sang `Rejected`, giữ nguyên `WarehouseStocks` và trả `200 OK`.
+
+- **US-12 (Hệ thống — Chặn dùng lại link lần 2 & Từ chối link hết hạn/không hợp lệ)**:
+  - *Là* hệ thống StockHub, *tôi muốn* vô hiệu hóa liên kết ngay sau lần duyệt/từ chối đầu tiên và kiểm tra hạn sử dụng, *để* ngăn chặn mọi hành vi bấm lại link lần 2 hoặc tấn công dùng token cũ.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** một liên kết đã được Kế toán sử dụng để duyệt hoặc từ chối thành công trước đó (`IsUsed = true`), **When** Kế toán (hoặc bất kỳ ai) bấm lại liên kết đó lần thứ 2 (`approve` hoặc `reject`), **Then** hệ thống phát hiện `IsUsed == true`, không thay đổi dữ liệu và trả về `409 Conflict` (`ProblemDetails`).
+    2. **Given** liên kết đã quá hạn (`ExpiresAt <= UtcNow`) hoặc `SHA-256(rawToken)` không tồn tại trong `ApprovalTokens`, **When** gọi endpoint duyệt/từ chối, **Then** hệ thống từ chối xử lý và trả `400 Bad Request` hoặc `404 Not Found` (`ProblemDetails`); nếu vượt ngưỡng Rate Limit trả `429 Too Many Requests`.
