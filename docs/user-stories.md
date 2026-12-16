@@ -64,3 +64,35 @@
   - **Tiêu chí nghiệm thu (Given–When–Then)**:
     1. **Given** một liên kết đã được Kế toán sử dụng để duyệt hoặc từ chối thành công trước đó (`IsUsed = true`), **When** Kế toán (hoặc bất kỳ ai) bấm lại liên kết đó lần thứ 2 (`approve` hoặc `reject`), **Then** hệ thống phát hiện `IsUsed == true`, không thay đổi dữ liệu và trả về `409 Conflict` (`ProblemDetails`).
     2. **Given** liên kết đã quá hạn (`ExpiresAt <= UtcNow`) hoặc `SHA-256(rawToken)` không tồn tại trong `ApprovalTokens`, **When** gọi endpoint duyệt/từ chối, **Then** hệ thống từ chối xử lý và trả `400 Bad Request` hoặc `404 Not Found` (`ProblemDetails`); nếu vượt ngưỡng Rate Limit trả `429 Too Many Requests`.
+
+---
+
+## Module Quản Lý Phiếu Nhập/Xuất (TV3)
+
+- **US-13 (Thủ kho — Tạo phiếu Nhập/Xuất ở trạng thái `Draft`)**:
+  - *Là* một Thủ kho (`Staff`), *tôi muốn* tạo mới phiếu Nhập kho (`Import`) hoặc Xuất kho (`Export`) cho kho mình phụ trách ở trạng thái `Draft`, *để* chuẩn bị và kiểm tra lại danh sách mặt hàng trước khi gửi Kế toán duyệt.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** Thủ kho đã đăng nhập (`Role = Staff`), được gán quyền trên `warehouseId` trong `UserWarehouses`, và danh sách chi tiết mặt hàng (`Items`) có ít nhất 1 dòng với `Quantity > 0` và `ProductId` tồn tại, **When** gửi `POST /api/vouchers` với `Type` thuộc `{Import, Export}`, `WarehouseId`, `Note` (tùy chọn) và `Items`, **Then** hệ thống bỏ qua mọi `createdBy`/`status` giả mạo từ client, gán `CreatedBy = CurrentUserId` (từ JWT `sub`), khởi tạo phiếu với `Status = Draft`, lưu qua `IUnitOfWork.SaveChangesAsync` và trả `201 Created` kèm thông tin phiếu vừa tạo.
+    2. **Given** Thủ kho tạo phiếu với `Items` rỗng, có dòng `Quantity <= 0`, hoặc `ProductId` không tồn tại, **When** gửi `POST /api/vouchers`, **Then** hệ thống từ chối lưu và trả `400 Bad Request` (`ProblemDetails`).
+    3. **Given** Thủ kho gửi `POST /api/vouchers` với `WarehouseId` không nằm trong danh sách `UserWarehouses` của mình (IDOR), **When** hệ thống kiểm tra quyền kho, **Then** hệ thống chặn yêu cầu và trả `403 Forbidden` (`ProblemDetails`).
+
+- **US-14 (Thủ kho — Sửa phiếu `Draft` & Chặn sửa khi đã `Approved`)**:
+  - *Là* một Thủ kho (`Staff`), *tôi muốn* chỉnh sửa thông tin và danh sách mặt hàng của phiếu khi phiếu còn ở trạng thái `Draft`, *để* điều chỉnh sai sót trước khi gửi duyệt, đồng thời đảm bảo phiếu đã duyệt không thể bị thay đổi.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** phiếu tồn tại, thuộc kho được gán trong `UserWarehouses`, và đang ở trạng thái `Draft`, **When** Thủ kho gửi `PUT /api/vouchers/{voucherId}` với `Note` hoặc danh sách `Items` hợp lệ (`Quantity > 0`, tối thiểu 1 mặt hàng), **Then** hệ thống cập nhật thông tin phiếu và chi tiết mặt hàng trong `IUnitOfWork.SaveChangesAsync` (giữ nguyên `Status = Draft`, không làm thay đổi `WarehouseStocks`) và trả `200 OK`.
+    2. **Given** phiếu đang ở trạng thái `Approved` (hoặc `PendingApproval`, `Rejected`), **When** Thủ kho (hoặc bất kỳ người dùng nào) gửi `PUT /api/vouchers/{voucherId}`, **Then** hệ thống **chặn sửa**, giữ nguyên toàn bộ dữ liệu phiếu và trả về `409 Conflict` (`ProblemDetails`) kèm thông báo trạng thái hiện tại không cho phép chỉnh sửa.
+    3. **Given** Thủ kho gửi `PUT /api/vouchers/{voucherId}` cho phiếu thuộc kho mình **không** được gán quyền (IDOR), **When** hệ thống kiểm tra `UserWarehouses`, **Then** hệ thống trả `403 Forbidden` (`ProblemDetails`); nếu `voucherId` không tồn tại trả `404 Not Found`.
+
+- **US-15 (Thủ kho — Xóa phiếu Nhập/Xuất ở trạng thái `Draft`)**:
+  - *Là* một Thủ kho (`Staff`), *tôi muốn* xóa một phiếu Nhập/Xuất còn ở trạng thái `Draft`, *để* loại bỏ các phiếu nháp tạo nhầm hoặc không còn nhu cầu sử dụng.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** phiếu tồn tại, thuộc kho được gán trong `UserWarehouses`, và đang ở trạng thái `Draft`, **When** Thủ kho gửi `DELETE /api/vouchers/{voucherId}`, **Then** hệ thống xóa phiếu (cùng các dòng `StockVoucherItems` liên quan) trong `IUnitOfWork.SaveChangesAsync` và trả `204 No Content` (hoặc `200 OK`).
+    2. **Given** phiếu không ở trạng thái `Draft` (đang `PendingApproval`, đã `Approved` hoặc `Rejected`), **When** gửi `DELETE /api/vouchers/{voucherId}`, **Then** hệ thống từ chối xóa để bảo toàn lịch sử kiểm toán và trả `409 Conflict` (`ProblemDetails`).
+    3. **Given** Thủ kho gửi `DELETE /api/vouchers/{voucherId}` cho phiếu thuộc kho khác không được gán quyền (IDOR), **When** hệ thống kiểm tra `UserWarehouses`, **Then** hệ thống trả `403 Forbidden` (`ProblemDetails`).
+
+- **US-16 (Thủ kho / Quản lý / Kế toán — Xem chi tiết & Lọc danh sách Phiếu Nhập/Xuất)**:
+  - *Là* một người dùng (`Staff`, `Manager`, `Accountant`), *tôi muốn* xem chi tiết phiếu và lọc danh sách phiếu Nhập/Xuất theo kho, loại phiếu, trạng thái và khoảng thời gian, *để* dễ dàng theo dõi tiến độ xử lý phiếu và tra cứu chứng từ.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** người dùng đã đăng nhập với vai trò `Manager` hoặc `Accountant`, **When** gửi `GET /api/vouchers` kèm các tham số lọc tùy chọn (`warehouseId`, `type`, `status`, `fromDate`, `toDate`, `page`, `pageSize`), **Then** hệ thống truy vấn phân trang, trả `200 OK` gồm danh sách phiếu khớp điều kiện lọc và tổng số bản ghi.
+    2. **Given** người dùng có vai trò `Staff` chỉ được gán Kho A trong `UserWarehouses`, **When** gửi `GET /api/vouchers` (kể cả khi truyền `warehouseId` của Kho B hoặc không truyền `warehouseId`), **Then** hệ thống tự động giới hạn kết quả chỉ thuộc Kho A (hoặc trả `403 Forbidden` nếu cố tình lọc đích danh Kho B), chống rò rỉ dữ liệu liên kho (IDOR).
+    3. **Given** người dùng gọi `GET /api/vouchers/{voucherId}`, **When** phiếu tồn tại và người dùng có quyền xem kho tương ứng, **Then** hệ thống trả `200 OK` kèm đầy đủ thông tin phiếu và danh sách `Items`; nếu `Staff` truy cập phiếu thuộc kho không được gán thì trả `403 Forbidden` (`ProblemDetails`).
