@@ -96,3 +96,35 @@
     1. **Given** người dùng đã đăng nhập với vai trò `Manager` hoặc `Accountant`, **When** gửi `GET /api/vouchers` kèm các tham số lọc tùy chọn (`warehouseId`, `type`, `status`, `fromDate`, `toDate`, `page`, `pageSize`), **Then** hệ thống truy vấn phân trang, trả `200 OK` gồm danh sách phiếu khớp điều kiện lọc và tổng số bản ghi.
     2. **Given** người dùng có vai trò `Staff` chỉ được gán Kho A trong `UserWarehouses`, **When** gửi `GET /api/vouchers` (kể cả khi truyền `warehouseId` của Kho B hoặc không truyền `warehouseId`), **Then** hệ thống tự động giới hạn kết quả chỉ thuộc Kho A (hoặc trả `403 Forbidden` nếu cố tình lọc đích danh Kho B), chống rò rỉ dữ liệu liên kho (IDOR).
     3. **Given** người dùng gọi `GET /api/vouchers/{voucherId}`, **When** phiếu tồn tại và người dùng có quyền xem kho tương ứng, **Then** hệ thống trả `200 OK` kèm đầy đủ thông tin phiếu và danh sách `Items`; nếu `Staff` truy cập phiếu thuộc kho không được gán thì trả `403 Forbidden` (`ProblemDetails`).
+
+
+---
+
+## Module Quản lý Kho, Sản Phẩm & Báo Cáo Tồn Kho (TV2)
+
+- **US-17 (Quản lý — Quản lý danh mục Kho hàng)**:
+  - *Là* một Quản lý (`Manager`), *tôi muốn* tạo, cập nhật và xem danh sách kho hàng (`Code`, `Name`, `Address`), *để* chuẩn hóa thông tin các kho phục vụ phân quyền và nhập/xuất.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** `Manager` đã đăng nhập hợp lệ, **When** gửi `POST /api/warehouses` với `Code` chưa tồn tại, `Name` và `Address` hợp lệ, **Then** hệ thống tạo `Warehouse` qua `Warehouse.Create(...)` và trả `201 Created` (Response DTO không lộ Entity trực tiếp).
+    2. **Given** `Code` kho đã tồn tại trong hệ thống, **When** gửi `POST /api/warehouses` trùng `Code`, **Then** hệ thống từ chối và trả `409 Conflict` theo chuẩn `ProblemDetails`.
+    3. **Given** người gọi có vai trò `Staff` hoặc `Accountant`, **When** gọi `POST` / `PUT` trên `/api/warehouses`, **Then** hệ thống trả `403 Forbidden`.
+
+- **US-18 (Quản lý — Quản lý danh mục Sản phẩm)**:
+  - *Là* một Quản lý (`Manager`), *tôi muốn* tạo, cập nhật và tra cứu danh mục sản phẩm (`Sku`, `Name`, `Unit`, `UnitPrice`) có phân trang và tìm kiếm, *để* Thủ kho chọn đúng mặt hàng khi lập phiếu.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** `Manager` đã đăng nhập hợp lệ, **When** gửi `POST /api/products` với `Sku` duy nhất, `Name`, `Unit` và `UnitPrice >= 0` hợp lệ, **Then** hệ thống tạo mới `Product` qua `Product.Create(...)` và trả `201 Created`.
+    2. **Given** `Sku` đã tồn tại, **When** tạo sản phẩm trùng `Sku`, **Then** hệ thống trả `409 Conflict` (`ProblemDetails`).
+    3. **Given** người dùng đã đăng nhập gọi `GET /api/products` với `PageNumber`, `PageSize` (tối đa `MaxPageSize = 50`), `Keyword` và `SortBy`, **When** hệ thống truy vấn, **Then** hệ thống lọc, sắp xếp theo whitelist kết hợp `.ThenBy(x => x.Id)` và trả `200 OK` dạng `PagedResult<ProductResponseDto>`.
+
+- **US-19 (Thủ kho / Quản lý / Kế toán — Xem tồn kho theo từng kho & chống IDOR)**:
+  - *Là* người dùng hệ thống, *tôi muốn* xem số lượng tồn kho hiện tại (`WarehouseStocks`) theo kho và sản phẩm có phân trang, *để* theo dõi hàng hóa thực tế và tránh xuất vượt tồn.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** `Staff` được gán Kho A trong `UserWarehouses`, **When** gọi `GET /api/inventory?warehouseId={KhoA}` kèm phân trang, **Then** hệ thống trả `200 OK` danh sách tồn kho (`Quantity >= 0`) của Kho A dưới dạng `PagedResult`.
+    2. **Given** `Staff` chỉ được gán Kho A, **When** truyền `warehouseId` là Kho B trên query/route (IDOR), **Then** hệ thống kiểm tra `sub` từ JWT không khớp `UserWarehouses` và trả `403 Forbidden` (`ProblemDetails`).
+    3. **Given** `Manager` hoặc `Accountant`, **When** xem tồn kho bất kỳ kho nào, **Then** hệ thống cho phép truy cập và trả `200 OK`.
+
+- **US-20 (Quản lý / Kế toán — Xem báo cáo tồn kho & lịch sử nhập/xuất bằng Dapper)**:
+  - *Là* `Manager` hoặc `Accountant`, *tôi muốn* xem báo cáo tổng hợp tồn kho và lịch sử nhập/xuất theo khoảng thời gian, kho và từ khóa, *để* đối soát số liệu nhanh chóng và an toàn.
+  - **Tiêu chí nghiệm thu (Given–When–Then)**:
+    1. **Given** `Manager` hoặc `Accountant` gọi endpoint báo cáo trên `InventoryController` với bộ lọc (`warehouseId`, `fromDate`, `toDate`, `keyword`, `pageNumber`, `pageSize`), **When** hệ thống thực thi truy vấn **Dapper** với tham số hóa (`@Keyword`, `@WarehouseId`,...) và sort whitelist, **Then** hệ thống trả `200 OK` với dữ liệu báo cáo chính xác, không bị lỗi SQL Injection.
+    2. **Given** client truyền chuỗi độc hại vào `keyword` hoặc giá trị lạ vào `sortBy`, **When** hệ thống xử lý, **Then** `keyword` được bind qua tham số SQL (`@Keyword`) và `sortBy` không nằm trong whitelist sẽ rơi về cột sắp xếp mặc định.
