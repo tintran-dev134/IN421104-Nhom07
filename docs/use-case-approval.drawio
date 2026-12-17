@@ -1,0 +1,80 @@
+<mxfile host="app.diagrams.net" modified="2026-12-15T09:40:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="uc-approval" name="Use Case Approval &amp; One-Time Link">
+    <mxGraphModel dx="1150" dy="740" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1150" pageHeight="720" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- System Boundary -->
+        <mxCell id="sys" value="StockHub — Module Gửi duyệt &amp; Duyệt phiếu 1 lần (ApprovalController)" style="shape=rect;html=1;verticalAlign=top;fontStyle=1;fontSize=14;fillColor=#f8f9fa;strokeColor=#333333;strokeWidth=2;spacingTop=10;" vertex="1" parent="1">
+          <mxGeometry x="250" y="50" width="620" height="560" as="geometry" />
+        </mxCell>
+
+        <!-- Actors -->
+        <mxCell id="actor-staff" value="Thủ kho&#xa;(Staff)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontStyle=1;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="80" y="130" width="40" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="actor-accountant" value="Kế toán&#xa;(Accountant)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontStyle=1;fontSize=12;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="80" y="380" width="40" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="actor-notifier" value="Hệ thống Thông báo&#xa;(Factory Pattern)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fontStyle=1;fontSize=12;fillColor=#ffe6cc;strokeColor=#d79b00;" vertex="1" parent="1">
+          <mxGeometry x="970" y="130" width="40" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Use Cases -->
+        <mxCell id="uc1" value="UC-Approval-01:&#xa;Gửi duyệt phiếu &amp;&#xa;Sinh token SHA-256" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="340" y="120" width="230" height="85" as="geometry" />
+        </mxCell>
+
+        <mxCell id="uc2" value="UC-Approval-02:&#xa;Duyệt phiếu qua link 1 lần&#xa;(Approve)" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="320" y="290" width="230" height="85" as="geometry" />
+        </mxCell>
+
+        <mxCell id="uc3" value="UC-Approval-03:&#xa;Từ chối phiếu qua link 1 lần&#xa;(Reject)" style="ellipse;whiteSpace=wrap;html=1;fontSize=12;fontStyle=1;fillColor=#f8cecc;strokeColor=#b85450;" vertex="1" parent="1">
+          <mxGeometry x="320" y="455" width="230" height="85" as="geometry" />
+        </mxCell>
+
+        <mxCell id="uc4" value="UC-Approval-04:&#xa;Xác thực token 1 lần &amp;&#xa;Chặn dùng lại (409 Conflict)" style="ellipse;whiteSpace=wrap;html=1;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="620" y="425" width="220" height="80" as="geometry" />
+        </mxCell>
+
+        <mxCell id="uc5" value="UC-Approval-05:&#xa;Cập nhật tồn kho &gt;= 0&#xa;(Strategy Pattern + xmin)" style="ellipse;whiteSpace=wrap;html=1;fontSize=11;fillColor=#e1d5e7;strokeColor=#9673a6;" vertex="1" parent="1">
+          <mxGeometry x="620" y="255" width="220" height="80" as="geometry" />
+        </mxCell>
+
+        <!-- Associations -->
+        <mxCell id="edge-staff-uc1" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="actor-staff" target="uc1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="edge-acc-uc2" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="actor-accountant" target="uc2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="edge-acc-uc3" style="endArrow=none;html=1;strokeWidth=1.5;" edge="1" parent="1" source="actor-accountant" target="uc3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="edge-uc1-notifier" value="gửi link duyệt" style="endArrow=open;dashed=1;html=1;strokeWidth=1.2;endFill=0;fontSize=10;" edge="1" parent="1" source="uc1" target="actor-notifier">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Include relationships -->
+        <mxCell id="inc-uc2-uc5" value="&lt;&lt;include&gt;&gt;" style="endArrow=open;dashed=1;html=1;strokeWidth=1.2;endFill=0;fontSize=10;" edge="1" parent="1" source="uc2" target="uc5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="inc-uc2-uc4" value="&lt;&lt;include&gt;&gt;" style="endArrow=open;dashed=1;html=1;strokeWidth=1.2;endFill=0;fontSize=10;" edge="1" parent="1" source="uc2" target="uc4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="inc-uc3-uc4" value="&lt;&lt;include&gt;&gt;" style="endArrow=open;dashed=1;html=1;strokeWidth=1.2;endFill=0;fontSize=10;" edge="1" parent="1" source="uc3" target="uc4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
