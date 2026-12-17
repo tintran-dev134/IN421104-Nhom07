@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Serilog;
 using StockHub.API.Middlewares;
+using StockHub.Infrastructure;
+using StockHub.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,9 +13,10 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
     .ReadFrom.Configuration(context.Configuration)
     .ReadFrom.Services(services));
 
-// 2. Controllers & OpenAPI
+// 2. Controllers, OpenAPI & Infrastructure
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+builder.Services.AddInfrastructure(builder.Configuration);
 
 // 3. Global Exception Handler & RFC 7807 ProblemDetails
 builder.Services.AddProblemDetails();
@@ -73,6 +76,15 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
+{
+    using var scope = app.Services.CreateScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<StockHubDbContext>();
+    await DbSeeder.SeedAsync(dbContext);
+    Console.WriteLine("Database seeded successfully.");
+    return;
+}
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSerilogRequestLogging();
@@ -80,6 +92,13 @@ app.UseSerilogRequestLogging();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+
+    using var scope = app.Services.CreateScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<StockHubDbContext>();
+    if (await dbContext.Database.CanConnectAsync())
+    {
+        await DbSeeder.SeedAsync(dbContext);
+    }
 }
 
 app.UseHttpsRedirection();
