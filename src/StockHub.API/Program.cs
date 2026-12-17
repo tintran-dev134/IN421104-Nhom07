@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Serilog;
 using StockHub.API.Middlewares;
+using StockHub.Application;
 using StockHub.Infrastructure;
 using StockHub.Infrastructure.Persistence;
 
@@ -13,9 +14,10 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
     .ReadFrom.Configuration(context.Configuration)
     .ReadFrom.Services(services));
 
-// 2. Controllers, OpenAPI & Infrastructure
+// 2. Controllers, OpenAPI, Application & Infrastructure
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 // 3. Global Exception Handler & RFC 7807 ProblemDetails
