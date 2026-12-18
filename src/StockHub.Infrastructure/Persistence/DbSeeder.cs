@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using StockHub.Domain.Entities;
 using StockHub.Domain.Enums;
+using StockHub.Infrastructure.Security;
 
 namespace StockHub.Infrastructure.Persistence;
 
@@ -24,33 +25,35 @@ public static class DbSeeder
 
         var now = DateTime.UtcNow;
 
-        // Placeholder hashes cho môi trường dev; module Auth (T3.1) sẽ cấp phát hash Argon2id thực tế
+        var hasher = new Argon2PasswordHasher();
+
+        // Mật khẩu dev mặc định cho 4 tài khoản mẫu: StockHub@123
         var manager = User.Create(
             "manager",
             "manager@stockhub.local",
             "Nguyễn Văn Quản Lý",
-            "$argon2id$v=19$m=65536,t=4,p=2$c3RvY2todWJkZXZzYWx0$placeholder_manager_hash",
+            hasher.Hash("StockHub@123"),
             UserRole.Manager);
 
         var staffHn = User.Create(
             "staff_hn",
             "staff.hn@stockhub.local",
             "Trần Thủ Kho Hà Nội",
-            "$argon2id$v=19$m=65536,t=4,p=2$c3RvY2todWJkZXZzYWx0$placeholder_staff_hn_hash",
+            hasher.Hash("StockHub@123"),
             UserRole.Staff);
 
         var staffHcm = User.Create(
             "staff_hcm",
             "staff.hcm@stockhub.local",
             "Lê Thủ Kho TP.HCM",
-            "$argon2id$v=19$m=65536,t=4,p=2$c3RvY2todWJkZXZzYWx0$placeholder_staff_hcm_hash",
+            hasher.Hash("StockHub@123"),
             UserRole.Staff);
 
         var accountant = User.Create(
             "accountant",
             "accountant@stockhub.local",
             "Phạm Kế Toán",
-            "$argon2id$v=19$m=65536,t=4,p=2$c3RvY2todWJkZXZzYWx0$placeholder_accountant_hash",
+            hasher.Hash("StockHub@123"),
             UserRole.Accountant);
 
         var warehouseHn = Warehouse.Create("WH-HN-01", "Kho Hà Nội", "KCN Bắc Thăng Long, Đông Anh, Hà Nội");
