@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using StockHub.Application.Common.Interfaces;
 using StockHub.Infrastructure.Persistence;
+using StockHub.Infrastructure.Persistence.Repositories;
 
 namespace StockHub.Infrastructure;
 
@@ -19,6 +21,9 @@ public static class DependencyInjection
 
         services.AddDbContext<StockHubDbContext>(options =>
             options.UseNpgsql(connectionString));
+
+        services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
+        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
 
         return services;
     }
