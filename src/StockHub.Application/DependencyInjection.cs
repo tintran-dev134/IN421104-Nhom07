@@ -1,0 +1,29 @@
+using Microsoft.Extensions.DependencyInjection;
+using StockHub.Application.Patterns.Notification;
+using StockHub.Application.Patterns.StockAdjustment;
+
+namespace StockHub.Application;
+
+/// <summary>
+/// Đăng ký các dịch vụ và Design Patterns tầng Application vào DI container.
+/// </summary>
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        // Strategy Pattern: Stock Adjustment (Import / Export)
+        services.AddScoped<IStockAdjustmentStrategy, ImportStockStrategy>();
+        services.AddScoped<IStockAdjustmentStrategy, ExportStockStrategy>();
+        services.AddScoped<IStockAdjustmentStrategyResolver, StockAdjustmentStrategyResolver>();
+
+        // Factory Pattern: Notification Channels (Email / InApp / Log)
+        services.AddScoped<INotificationChannel, EmailNotificationChannel>();
+        services.AddScoped<INotificationChannel, InAppNotificationChannel>();
+        services.AddScoped<INotificationChannel, LogNotificationChannel>();
+        services.AddScoped<INotificationChannelFactory, NotificationChannelFactory>();
+
+        return services;
+    }
+}
