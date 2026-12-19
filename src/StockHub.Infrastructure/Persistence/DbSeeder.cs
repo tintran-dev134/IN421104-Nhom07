@@ -18,14 +18,29 @@ public static class DbSeeder
     {
         ArgumentNullException.ThrowIfNull(context);
 
+        var hasher = new Argon2PasswordHasher();
+
         if (await context.Users.AnyAsync(cancellationToken))
         {
+            // Nâng cấp mật khẩu placeholder cũ (nếu DB đã được seed trước khi có T3.1) sang hash Argon2id thật
+            var legacyUsers = await context.Users
+                .Where(u => u.PasswordHash.Contains("$placeholder_"))
+                .ToListAsync(cancellationToken);
+
+            if (legacyUsers.Count > 0)
+            {
+                foreach (var legacyUser in legacyUsers)
+                {
+                    legacyUser.UpdatePasswordHash(hasher.Hash("StockHub@123"));
+                }
+
+                await context.SaveChangesAsync(cancellationToken);
+            }
+
             return;
         }
 
         var now = DateTime.UtcNow;
-
-        var hasher = new Argon2PasswordHasher();
 
         // Mật khẩu dev mặc định cho 4 tài khoản mẫu: StockHub@123
         var manager = User.Create(

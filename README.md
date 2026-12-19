@@ -10,12 +10,23 @@ Clean Architecture 4 lớp: `StockHub.Domain` <- `StockHub.Application` <- `Stoc
    ```powershell
    docker compose up -d
    ```
-2. Build & test:
+2. Cấu hình User Secrets (bắt buộc để không commit secret lên Git):
+   ```powershell
+   dotnet user-secrets init --project src/StockHub.API
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=stockhub;Username=postgres;Password=your_strong_password" --project src/StockHub.API
+   dotnet user-secrets set "Jwt:SecretKey" "StockHub-Dev-SecretKey-AtLeast-32-Chars!" --project src/StockHub.API
+   ```
+3. Migrate & Seed dữ liệu mẫu (tài khoản mẫu: `manager`, `staff_hn`, `staff_hcm`, `accountant` — mật khẩu `StockHub@123`):
+   ```powershell
+   dotnet ef database update --project src/StockHub.Infrastructure --startup-project src/StockHub.API
+   dotnet run --project src/StockHub.API -- --seed
+   ```
+4. Build & test:
    ```powershell
    dotnet build
    dotnet test
    ```
-3. Chạy API:
+5. Chạy API:
    ```powershell
    dotnet run --project src/StockHub.API
    ```
