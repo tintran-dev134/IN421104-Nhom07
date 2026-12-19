@@ -22,6 +22,7 @@
     <ProjectReference Include="..\..\src\StockHub.Domain\StockHub.Domain.csproj" />
     <ProjectReference Include="..\..\src\StockHub.Application\StockHub.Application.csproj" />
     <ProjectReference Include="..\..\src\StockHub.API\StockHub.API.csproj" />
+    <ProjectReference Include="..\..\src\StockHub.Infrastructure\StockHub.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using StockHub.Application.Auth.Interfaces;
+using StockHub.Application.Auth.Services;
 using StockHub.Application.Patterns.Notification;
 using StockHub.Application.Patterns.StockAdjustment;
 
@@ -23,6 +25,9 @@ public static class DependencyInjection
         services.AddScoped<INotificationChannel, InAppNotificationChannel>();
         services.AddScoped<INotificationChannel, LogNotificationChannel>();
         services.AddScoped<INotificationChannelFactory, NotificationChannelFactory>();
+
+        // Use Cases: Auth
+        services.AddScoped<IAuthService, AuthService>();
 
         return services;
     }

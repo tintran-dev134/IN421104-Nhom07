@@ -1,11 +1,15 @@
+using System.Text;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.Tokens;
 using Serilog;
 using StockHub.API.Middlewares;
 using StockHub.Application;
+using StockHub.Domain.Enums;
 using StockHub.Infrastructure;
-using StockHub.Infrastructure.Persistence;
+using StockHub.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,17 +18,51 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
     .ReadFrom.Configuration(context.Configuration)
     .ReadFrom.Services(services));
 
-// 2. Controllers, OpenAPI, Application & Infrastructure
-builder.Services.AddControllers();
-builder.Services.AddOpenApi();
+// 2. Application & Infrastructure layers (EF Core PostgreSQL, Patterns, Auth, UoW)
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
-// 3. Global Exception Handler & RFC 7807 ProblemDetails
+// 3. Controllers & OpenAPI
+builder.Services.AddControllers();
+builder.Services.AddOpenApi();
+
+// 4. Global Exception Handler & RFC 7807 ProblemDetails
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-// 4. CORS
+// 5. JWT Authentication & 3-Role Authorization Policies
+var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
+if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) || jwtOptions.SecretKey.Length < 32)
+{
+    throw new InvalidOperationException(
+        "Jwt:SecretKey must be configured (at least 32 chars) via User Secrets or environment variables.");
+}
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtOptions.Issuer,
+            ValidAudience = jwtOptions.Audience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SecretKey)),
+            NameClaimType = "unique_name",
+            RoleClaimType = "role",
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+    });
+
+builder.Services.AddAuthorizationBuilder()
+    .AddPolicy("RequireManager", policy => policy.RequireRole(nameof(UserRole.Manager)))
+    .AddPolicy("RequireStaff", policy => policy.RequireRole(nameof(UserRole.Staff), nameof(UserRole.Manager)))
+    .AddPolicy("RequireAccountant", policy => policy.RequireRole(nameof(UserRole.Accountant), nameof(UserRole.Manager)));
+
+// 6. CORS
 const string CorsPolicyName = "StockHubCors";
 var allowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")
@@ -41,7 +79,7 @@ builder.Services.AddCors(options =>
     });
 });
 
-// 5. Rate Limiting (Ch05 Security)
+// 7. Rate Limiting (Ch05 Security)
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -78,15 +116,6 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
-if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
-{
-    using var scope = app.Services.CreateScope();
-    var dbContext = scope.ServiceProvider.GetRequiredService<StockHubDbContext>();
-    await DbSeeder.SeedAsync(dbContext);
-    Console.WriteLine("Database seeded successfully.");
-    return;
-}
-
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseSerilogRequestLogging();
@@ -94,18 +123,12 @@ app.UseSerilogRequestLogging();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
-
-    using var scope = app.Services.CreateScope();
-    var dbContext = scope.ServiceProvider.GetRequiredService<StockHubDbContext>();
-    if (await dbContext.Database.CanConnectAsync())
-    {
-        await DbSeeder.SeedAsync(dbContext);
-    }
 }
 
 app.UseHttpsRedirection();
 app.UseCors(CorsPolicyName);
 app.UseRateLimiter();
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers().RequireRateLimiting("api");
