@@ -1,8 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
 using StockHub.Application.Auth.Interfaces;
 using StockHub.Application.Auth.Services;
+using StockHub.Application.Common.Interfaces;
 using StockHub.Application.Patterns.Notification;
 using StockHub.Application.Patterns.StockAdjustment;
+using StockHub.Application.Users.Interfaces;
+using StockHub.Application.Users.Services;
 
 namespace StockHub.Application;
 
@@ -26,8 +29,10 @@ public static class DependencyInjection
         services.AddScoped<INotificationChannel, LogNotificationChannel>();
         services.AddScoped<INotificationChannelFactory, NotificationChannelFactory>();
 
-        // Use Cases: Auth
+        // Use Cases: Auth & Users / IDOR Guard
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IUserService, UserService>();
+        services.AddScoped<IWarehouseAccessService, WarehouseAccessService>();
 
         return services;
     }
