@@ -3,7 +3,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StockHub.Application.Auth.Interfaces;
 using StockHub.Application.Common.Interfaces;
+using StockHub.Application.Inventory.Interfaces;
 using StockHub.Infrastructure.Persistence;
+using StockHub.Infrastructure.Persistence.Reports;
 using StockHub.Infrastructure.Persistence.Repositories;
 using StockHub.Infrastructure.Security;
 
@@ -26,6 +28,7 @@ public static class DependencyInjection
 
         services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+        services.AddScoped<IInventoryReportService, DapperInventoryReportService>();
 
         services.Configure<JwtOptions>(options =>
         {
