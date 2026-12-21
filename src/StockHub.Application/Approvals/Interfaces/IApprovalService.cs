@@ -11,4 +11,12 @@ public interface IApprovalService
         Guid voucherId,
         SubmitApprovalRequest request,
         CancellationToken cancellationToken = default);
+
+    Task<ApprovalExecutionResponse> ApproveAsync(
+        ApproveVoucherRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApprovalExecutionResponse> RejectAsync(
+        RejectVoucherRequest request,
+        CancellationToken cancellationToken = default);
 }

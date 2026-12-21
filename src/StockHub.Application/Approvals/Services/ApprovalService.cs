@@ -6,6 +6,7 @@ using StockHub.Application.Approvals.DTOs;
 using StockHub.Application.Approvals.Interfaces;
 using StockHub.Application.Common.Interfaces;
 using StockHub.Application.Patterns.Notification;
+using StockHub.Application.Patterns.StockAdjustment;
 using StockHub.Domain.Entities;
 using StockHub.Domain.Enums;
 using StockHub.Domain.Exceptions;
@@ -26,6 +27,7 @@ public sealed class ApprovalService : IApprovalService
     private readonly ICurrentUserService _currentUserService;
     private readonly IWarehouseAccessService _warehouseAccessService;
     private readonly INotificationChannelFactory _notificationChannelFactory;
+    private readonly IStockAdjustmentStrategyResolver _stockAdjustmentStrategyResolver;
     private readonly ILogger<ApprovalService> _logger;
 
     public ApprovalService(
@@ -33,12 +35,14 @@ public sealed class ApprovalService : IApprovalService
         ICurrentUserService currentUserService,
         IWarehouseAccessService warehouseAccessService,
         INotificationChannelFactory notificationChannelFactory,
+        IStockAdjustmentStrategyResolver stockAdjustmentStrategyResolver,
         ILogger<ApprovalService> logger)
     {
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _warehouseAccessService = warehouseAccessService;
         _notificationChannelFactory = notificationChannelFactory;
+        _stockAdjustmentStrategyResolver = stockAdjustmentStrategyResolver;
         _logger = logger;
     }
 
@@ -126,6 +130,174 @@ public sealed class ApprovalService : IApprovalService
             request.Channel,
             expiresAt,
             approvalLink);
+    }
+
+    public async Task<ApprovalExecutionResponse> ApproveAsync(
+        ApproveVoucherRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var approverId = _currentUserService.GetRequiredUserId();
+        var utcNow = DateTime.UtcNow;
+
+        var (approvalToken, voucher) = await ValidateTokenAndVoucherAsync(
+            request.Token,
+            utcNow,
+            cancellationToken);
+
+        var items = await _unitOfWork.Repository<StockVoucherItem>().ListAsync(
+            i => i.StockVoucherId == voucher.Id,
+            asNoTracking: false,
+            cancellationToken: cancellationToken);
+
+        if (items.Count == 0 && voucher.Items.Count == 0)
+        {
+            throw new BadRequestException("Cannot approve an empty voucher without any items.");
+        }
+
+        var productIds = voucher.Items.Select(i => i.ProductId).Distinct().ToList();
+        var existingStocks = (await _unitOfWork.Repository<WarehouseStock>().ListAsync(
+            s => s.WarehouseId == voucher.WarehouseId && productIds.Contains(s.ProductId),
+            asNoTracking: false,
+            cancellationToken: cancellationToken)).ToList();
+
+        var existingStockIds = existingStocks.Select(s => s.Id).ToHashSet();
+
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var strategy = _stockAdjustmentStrategyResolver.Resolve(voucher.Type);
+            strategy.Apply(voucher, existingStocks);
+
+            var newStocks = existingStocks.Where(s => !existingStockIds.Contains(s.Id)).ToList();
+            if (newStocks.Count > 0)
+            {
+                await _unitOfWork.Repository<WarehouseStock>().AddRangeAsync(newStocks, cancellationToken);
+            }
+
+            approvalToken.MarkAsUsed(utcNow);
+            voucher.Approve(approverId, utcNow);
+
+            _unitOfWork.Repository<ApprovalToken>().Update(approvalToken);
+            _unitOfWork.Repository<StockVoucher>().Update(voucher);
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
+
+        _logger.LogInformation(
+            "Approved voucher {VoucherId} ({VoucherCode}) by user {UserId}",
+            voucher.Id,
+            voucher.VoucherCode,
+            approverId);
+
+        return new ApprovalExecutionResponse(
+            voucher.Id,
+            voucher.VoucherCode,
+            voucher.Status,
+            approverId,
+            utcNow,
+            null);
+    }
+
+    public async Task<ApprovalExecutionResponse> RejectAsync(
+        RejectVoucherRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            throw new BadRequestException("Rejection reason is required.");
+        }
+
+        var approverId = _currentUserService.GetRequiredUserId();
+        var utcNow = DateTime.UtcNow;
+
+        var (approvalToken, voucher) = await ValidateTokenAndVoucherAsync(
+            request.Token,
+            utcNow,
+            cancellationToken);
+
+        await _unitOfWork.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            approvalToken.MarkAsUsed(utcNow);
+            voucher.Reject(approverId, request.Reason, utcNow);
+
+            _unitOfWork.Repository<ApprovalToken>().Update(approvalToken);
+            _unitOfWork.Repository<StockVoucher>().Update(voucher);
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
+
+        _logger.LogInformation(
+            "Rejected voucher {VoucherId} ({VoucherCode}) by user {UserId}",
+            voucher.Id,
+            voucher.VoucherCode,
+            approverId);
+
+        return new ApprovalExecutionResponse(
+            voucher.Id,
+            voucher.VoucherCode,
+            voucher.Status,
+            approverId,
+            utcNow,
+            voucher.RejectionReason);
+    }
+
+    private async Task<(ApprovalToken Token, StockVoucher Voucher)> ValidateTokenAndVoucherAsync(
+        string rawToken,
+        DateTime utcNow,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(rawToken))
+        {
+            throw new BadRequestException("Approval token is required.");
+        }
+
+        var tokenHash = HashToken(rawToken);
+        var approvalToken = await _unitOfWork.Repository<ApprovalToken>().FirstOrDefaultAsync(
+                t => t.TokenHash == tokenHash,
+                asNoTracking: false,
+                cancellationToken: cancellationToken)
+            ?? throw new NotFoundException("Approval token was not found.");
+
+        if (approvalToken.IsUsed)
+        {
+            throw new ConflictException("Approval token has already been used.");
+        }
+
+        if (approvalToken.ExpiresAt <= utcNow)
+        {
+            throw new BadRequestException("Approval token has expired.");
+        }
+
+        var voucher = await _unitOfWork.Repository<StockVoucher>().FirstOrDefaultAsync(
+                v => v.Id == approvalToken.StockVoucherId,
+                asNoTracking: false,
+                cancellationToken: cancellationToken)
+            ?? throw new NotFoundException($"Voucher '{approvalToken.StockVoucherId}' was not found.");
+
+        if (voucher.Status != VoucherStatus.PendingApproval)
+        {
+            throw new ConflictException(
+                $"Voucher '{voucher.VoucherCode}' cannot be processed because its status is '{voucher.Status}'.");
+        }
+
+        return (approvalToken, voucher);
     }
 
     private static void ValidateSubmitRequest(SubmitApprovalRequest request)

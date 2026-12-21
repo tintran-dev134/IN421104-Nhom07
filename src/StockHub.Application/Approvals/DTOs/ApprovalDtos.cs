@@ -22,3 +22,24 @@ public sealed record SubmitApprovalResponse(
     NotificationChannelType Channel,
     DateTime ExpiresAt,
     string ApprovalLink);
+
+/// <summary>
+/// Yêu cầu Kế toán duyệt phiếu qua token một lần.
+/// </summary>
+public sealed record ApproveVoucherRequest(string Token);
+
+/// <summary>
+/// Yêu cầu Kế toán từ chối phiếu qua token một lần kèm lý do.
+/// </summary>
+public sealed record RejectVoucherRequest(string Token, string Reason);
+
+/// <summary>
+/// Kết quả sau khi duyệt hoặc từ chối phiếu thành công.
+/// </summary>
+public sealed record ApprovalExecutionResponse(
+    Guid VoucherId,
+    string VoucherCode,
+    VoucherStatus Status,
+    Guid ProcessedBy,
+    DateTime ProcessedAt,
+    string? RejectionReason);
