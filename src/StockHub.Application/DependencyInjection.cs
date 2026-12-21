@@ -10,6 +10,8 @@ using StockHub.Application.Products.Interfaces;
 using StockHub.Application.Products.Services;
 using StockHub.Application.Users.Interfaces;
 using StockHub.Application.Users.Services;
+using StockHub.Application.Vouchers.Interfaces;
+using StockHub.Application.Vouchers.Services;
 using StockHub.Application.Warehouses.Interfaces;
 using StockHub.Application.Warehouses.Services;
 
@@ -40,10 +42,11 @@ public static class DependencyInjection
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IWarehouseAccessService, WarehouseAccessService>();
 
-        // Use Cases: Warehouses, Products & Inventory
+        // Use Cases: Warehouses, Products, Inventory & Vouchers
         services.AddScoped<IWarehouseService, WarehouseService>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IInventoryService, InventoryService>();
+        services.AddScoped<IVoucherService, VoucherService>();
 
         return services;
     }
