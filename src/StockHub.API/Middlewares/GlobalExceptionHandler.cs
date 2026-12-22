@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using StockHub.Domain.Exceptions;
 
 namespace StockHub.API.Middlewares;
@@ -78,6 +79,10 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         return exception switch
         {
             AppException appEx => (appEx.StatusCode, appEx.Title, appEx.Message),
+            DbUpdateConcurrencyException => (
+                StatusCodes.Status409Conflict,
+                "Conflict",
+                "The record was modified by another operation. Please retry."),
             UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized", exception.Message),
             KeyNotFoundException => (StatusCodes.Status404NotFound, "Not Found", exception.Message),
             ArgumentException => (StatusCodes.Status400BadRequest, "Bad Request", exception.Message),

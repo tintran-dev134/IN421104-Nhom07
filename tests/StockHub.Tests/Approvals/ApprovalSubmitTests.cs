@@ -7,6 +7,7 @@ using StockHub.Application.Approvals.Services;
 using StockHub.Application.Common.Interfaces;
 using StockHub.Application.Common.Pagination;
 using StockHub.Application.Patterns.Notification;
+using StockHub.Application.Patterns.StockAdjustment;
 using StockHub.Application.Users.Services;
 using StockHub.Domain.Entities;
 using StockHub.Domain.Enums;
@@ -249,12 +250,18 @@ public sealed class ApprovalSubmitTests
         var currentUser = new FakeCurrentUserService(userId, role);
         var accessService = new WarehouseAccessService(currentUser, uow);
         var factory = new NotificationChannelFactory([channel]);
+        var strategyResolver = new StockAdjustmentStrategyResolver(
+        [
+            new ImportStockStrategy(),
+            new ExportStockStrategy()
+        ]);
 
         return new ApprovalService(
             uow,
             currentUser,
             accessService,
             factory,
+            strategyResolver,
             NullLogger<ApprovalService>.Instance);
     }
 
