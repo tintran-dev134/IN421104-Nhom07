@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using StockHub.Application.Approvals.Interfaces;
+using StockHub.Application.Approvals.Services;
 using StockHub.Application.Auth.Interfaces;
 using StockHub.Application.Auth.Services;
 using StockHub.Application.Common.Interfaces;
@@ -47,6 +49,7 @@ public static class DependencyInjection
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IInventoryService, InventoryService>();
         services.AddScoped<IVoucherService, VoucherService>();
+        services.AddScoped<IApprovalService, ApprovalService>();
 
         return services;
     }
