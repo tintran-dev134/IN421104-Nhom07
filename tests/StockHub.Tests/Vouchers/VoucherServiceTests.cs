@@ -279,12 +279,438 @@ public sealed class VoucherServiceTests
         Assert.Equal("Conflict", deleteProblem.Title);
     }
 
-    private static StockVoucher CreateApprovedVoucher(Guid warehouseId, Guid createdBy, Guid productId, string note)
+    [Fact]
+    public async Task CreateAsync_ExportVoucherWithoutCode_GeneratesPxPrefixAndMapsResponse()
     {
-        var voucher = StockVoucher.Create("PN-APP-001", warehouseId, VoucherType.Import, createdBy, note);
+        // Arrange
+        var (uow, warehouseA, _, product1, _, staffA, _) = SeedTestData();
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+        var request = new CreateVoucherRequest(
+            warehouseA.Id,
+            VoucherType.Export,
+            "Xuất hàng",
+            [new VoucherItemRequest(product1.Id, 4)]);
+
+        // Act
+        var result = await service.CreateAsync(request);
+
+        // Assert
+        Assert.StartsWith("PX-", result.VoucherCode);
+        Assert.Equal(VoucherStatus.Draft, result.Status);
+        Assert.Equal(VoucherType.Export, result.Type);
+        Assert.Equal(warehouseA.Code, result.WarehouseCode);
+        Assert.Equal(warehouseA.Name, result.WarehouseName);
+        Assert.Equal(staffA.Username, result.CreatorUsername);
+        var item = Assert.Single(result.Items);
+        Assert.Equal(product1.Sku, item.ProductSku);
+        Assert.Equal(product1.Name, item.ProductName);
+        Assert.Equal(product1.Unit, item.Unit);
+        Assert.Equal(4, item.Quantity);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WithCustomCode_TrimsAndUppercasesCode()
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, _, staffA, _) = SeedTestData();
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+        var request = new CreateVoucherRequest(
+            warehouseA.Id,
+            VoucherType.Import,
+            null,
+            [new VoucherItemRequest(product1.Id, 2)],
+            "  pn-custom-01  ");
+
+        // Act
+        var result = await service.CreateAsync(request);
+
+        // Assert
+        Assert.Equal("PN-CUSTOM-01", result.VoucherCode);
+    }
+
+    [Fact]
+    public async Task CreateAsync_DuplicateVoucherCode_ThrowsConflict()
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, _, staffA, _) = SeedTestData();
+        uow.Vouchers.Add(StockVoucher.Create("PN-DUP-01", warehouseA.Id, VoucherType.Import, staffA.Id));
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+        var request = new CreateVoucherRequest(
+            warehouseA.Id,
+            VoucherType.Import,
+            null,
+            [new VoucherItemRequest(product1.Id, 2)],
+            "pn-dup-01");
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => service.CreateAsync(request));
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Single(uow.Vouchers);
+    }
+
+    [Fact]
+    public async Task CreateAsync_InactiveWarehouse_ThrowsBadRequest()
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, _, staffA, _) = SeedTestData();
+        warehouseA.SetActive(false);
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+        var request = new CreateVoucherRequest(
+            warehouseA.Id,
+            VoucherType.Import,
+            null,
+            [new VoucherItemRequest(product1.Id, 2)]);
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<BadRequestException>(() => service.CreateAsync(request));
+        Assert.Equal(400, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateAsync_EmptyOrInvalidItems_ThrowsBadRequest()
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, _, staffA, _) = SeedTestData();
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+
+        var emptyItems = new CreateVoucherRequest(warehouseA.Id, VoucherType.Import, null, []);
+        var zeroQty = new CreateVoucherRequest(warehouseA.Id, VoucherType.Import, null, [new VoucherItemRequest(product1.Id, 0)]);
+        var duplicateProduct = new CreateVoucherRequest(
+            warehouseA.Id,
+            VoucherType.Import,
+            null,
+            [new VoucherItemRequest(product1.Id, 1), new VoucherItemRequest(product1.Id, 2)]);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateAsync(emptyItems));
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateAsync(zeroQty));
+        await Assert.ThrowsAsync<BadRequestException>(() => service.CreateAsync(duplicateProduct));
+    }
+
+    [Fact]
+    public async Task CreateAsync_MissingProductOrWarehouse_ThrowsNotFound()
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, _, staffA, _) = SeedTestData();
+        var managerService = CreateVoucherService(uow, Guid.NewGuid(), UserRole.Manager);
+        var staffService = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+
+        var missingWarehouse = new CreateVoucherRequest(
+            Guid.NewGuid(),
+            VoucherType.Import,
+            null,
+            [new VoucherItemRequest(product1.Id, 1)]);
+        var missingProduct = new CreateVoucherRequest(
+            warehouseA.Id,
+            VoucherType.Import,
+            null,
+            [new VoucherItemRequest(Guid.NewGuid(), 1)]);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<NotFoundException>(() => managerService.CreateAsync(missingWarehouse));
+        await Assert.ThrowsAsync<NotFoundException>(() => staffService.CreateAsync(missingProduct));
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_StaffAssignedWarehouse_ReturnsVoucherDetails()
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, _, staffA, _) = SeedTestData();
+        var voucher = StockVoucher.Create("PN-A-100", warehouseA.Id, VoucherType.Import, staffA.Id, "Chi tiết");
+        uow.Vouchers.Add(voucher);
+        uow.VoucherItems.Add(StockVoucherItem.Create(voucher.Id, product1.Id, 7));
+
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+
+        // Act
+        var result = await service.GetByIdAsync(voucher.Id);
+
+        // Assert
+        Assert.Equal(voucher.Id, result.Id);
+        Assert.Equal("PN-A-100", result.VoucherCode);
+        Assert.Equal("Chi tiết", result.Note);
+        var item = Assert.Single(result.Items);
+        Assert.Equal(product1.Id, item.ProductId);
+        Assert.Equal(7, item.Quantity);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_NonExistentVoucher_ThrowsNotFound()
+    {
+        // Arrange
+        var (uow, _, _, _, _, staffA, _) = SeedTestData();
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<NotFoundException>(() => service.GetByIdAsync(Guid.NewGuid()));
+    }
+
+    [Theory]
+    [InlineData(UserRole.Manager)]
+    [InlineData(UserRole.Accountant)]
+    public async Task GetByIdAsync_ManagerOrAccountant_CanAccessAnyWarehouse(UserRole role)
+    {
+        // Arrange
+        var (uow, _, warehouseB, product1, _, _, staffB) = SeedTestData();
+        var voucherInB = StockVoucher.Create("PN-B-200", warehouseB.Id, VoucherType.Import, staffB.Id);
+        uow.Vouchers.Add(voucherInB);
+        uow.VoucherItems.Add(StockVoucherItem.Create(voucherInB.Id, product1.Id, 3));
+
+        var service = CreateVoucherService(uow, Guid.NewGuid(), role);
+
+        // Act
+        var result = await service.GetByIdAsync(voucherInB.Id);
+
+        // Assert
+        Assert.Equal(voucherInB.Id, result.Id);
+        Assert.Equal(warehouseB.Id, result.WarehouseId);
+    }
+
+    [Fact]
+    public async Task GetVouchersAsync_StaffWithNoAssignedWarehouses_ReturnsEmptyPagedResult()
+    {
+        // Arrange
+        var (uow, warehouseA, _, _, _, staffA, _) = SeedTestData();
+        uow.Vouchers.Add(StockVoucher.Create("PN-A-001", warehouseA.Id, VoucherType.Import, staffA.Id));
+        var unassignedStaffId = Guid.NewGuid();
+        var service = CreateVoucherService(uow, unassignedStaffId, UserRole.Staff);
+
+        // Act
+        var page = await service.GetVouchersAsync(new VoucherQuery());
+
+        // Assert
+        Assert.Equal(0, page.TotalCount);
+        Assert.Empty(page.Items);
+    }
+
+    [Fact]
+    public async Task GetVouchersAsync_FromDateGreaterThanToDate_ThrowsBadRequest()
+    {
+        // Arrange
+        var (uow, _, _, _, _, staffA, _) = SeedTestData();
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+        var query = new VoucherQuery
+        {
+            FromDate = new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc),
+            ToDate = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)
+        };
+
+        // Act & Assert
+        await Assert.ThrowsAsync<BadRequestException>(() => service.GetVouchersAsync(query));
+    }
+
+    [Fact]
+    public async Task GetVouchersAsync_FilterByTypeStatusAndKeyword_ReturnsMatchingVouchers()
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, _, staffA, _) = SeedTestData();
+        var draftImport = StockVoucher.Create("PN-MATCH-01", warehouseA.Id, VoucherType.Import, staffA.Id, "Hàng điện tử");
+        var draftExport = StockVoucher.Create("PX-OTHER-02", warehouseA.Id, VoucherType.Export, staffA.Id, "Xuất kho");
+        var approvedImport = CreateApprovedVoucher(warehouseA.Id, staffA.Id, product1.Id, "Hàng điện tử");
+        uow.Vouchers.AddRange([draftImport, draftExport, approvedImport]);
+
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+        var query = new VoucherQuery
+        {
+            Type = VoucherType.Import,
+            Status = VoucherStatus.Draft,
+            Keyword = "điện tử"
+        };
+
+        // Act
+        var page = await service.GetVouchersAsync(query);
+
+        // Assert
+        Assert.Equal(1, page.TotalCount);
+        var item = Assert.Single(page.Items);
+        Assert.Equal(draftImport.Id, item.Id);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_InvalidItems_ThrowsBadRequestAndPreservesExistingItems()
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, _, staffA, _) = SeedTestData();
+        var voucher = StockVoucher.Create("PN-DRAFT-ERR", warehouseA.Id, VoucherType.Import, staffA.Id, "Keep me");
+        uow.Vouchers.Add(voucher);
+        uow.VoucherItems.Add(StockVoucherItem.Create(voucher.Id, product1.Id, 5));
+
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.UpdateAsync(voucher.Id, new UpdateVoucherRequest("Changed", [])));
+
+        Assert.Equal("Keep me", voucher.Note);
+        var existingItem = Assert.Single(uow.VoucherItems);
+        Assert.Equal(5, existingItem.Quantity);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_StaffDeletingUnassignedWarehouseVoucher_ThrowsForbiddenIdorAndPreservesVoucher()
+    {
+        // Arrange
+        var (uow, _, warehouseB, product1, _, staffA, staffB) = SeedTestData();
+        var voucherInB = StockVoucher.Create("PN-B-DEL", warehouseB.Id, VoucherType.Import, staffB.Id);
+        uow.Vouchers.Add(voucherInB);
+        uow.VoucherItems.Add(StockVoucherItem.Create(voucherInB.Id, product1.Id, 3));
+
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.DeleteAsync(voucherInB.Id));
+        Assert.Single(uow.Vouchers);
+        Assert.Single(uow.VoucherItems);
+    }
+
+    [Theory]
+    [InlineData(VoucherStatus.PendingApproval)]
+    [InlineData(VoucherStatus.Approved)]
+    [InlineData(VoucherStatus.Rejected)]
+    public async Task UpdateAsync_NonDraftVoucher_ThrowsConflictAndPreservesData(VoucherStatus targetStatus)
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, product2, staffA, _) = SeedTestData();
+        var voucher = CreateVoucherWithStatus(warehouseA.Id, staffA.Id, product1.Id, targetStatus, "Original note");
+        uow.Vouchers.Add(voucher);
+        uow.VoucherItems.AddRange(voucher.Items);
+
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            service.UpdateAsync(
+                voucher.Id,
+                new UpdateVoucherRequest("Tampered", [new VoucherItemRequest(product2.Id, 50)])));
+
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Equal(targetStatus, voucher.Status);
+        Assert.Equal("Original note", voucher.Note);
+        var item = Assert.Single(uow.VoucherItems);
+        Assert.Equal(product1.Id, item.ProductId);
+    }
+
+    [Theory]
+    [InlineData(VoucherStatus.PendingApproval)]
+    [InlineData(VoucherStatus.Approved)]
+    [InlineData(VoucherStatus.Rejected)]
+    public async Task DeleteAsync_NonDraftVoucher_ThrowsConflictAndPreservesData(VoucherStatus targetStatus)
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, _, staffA, _) = SeedTestData();
+        var voucher = CreateVoucherWithStatus(warehouseA.Id, staffA.Id, product1.Id, targetStatus, "Locked");
+        uow.Vouchers.Add(voucher);
+        uow.VoucherItems.AddRange(voucher.Items);
+
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => service.DeleteAsync(voucher.Id));
+
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Single(uow.Vouchers);
+        Assert.Single(uow.VoucherItems);
+    }
+
+    [Fact]
+    public async Task VouchersController_CrudDraftLifecycle_ReturnsExpectedStatusCodes()
+    {
+        // Arrange
+        var (uow, warehouseA, _, product1, product2, staffA, _) = SeedTestData();
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+        var controller = new VouchersController(service);
+
+        // Act 1: POST Create -> 201 CreatedAtAction
+        var createResult = await controller.Create(
+            new CreateVoucherRequest(warehouseA.Id, VoucherType.Import, "Draft 1", [new VoucherItemRequest(product1.Id, 5)]),
+            CancellationToken.None);
+
+        var createdAt = Assert.IsType<CreatedAtActionResult>(createResult.Result);
+        Assert.Equal(StatusCodes.Status201Created, createdAt.StatusCode);
+        Assert.Equal(nameof(VouchersController.GetById), createdAt.ActionName);
+        var createdVoucher = Assert.IsType<VoucherResponse>(createdAt.Value);
+
+        // Act 2: GET ById -> 200 OK
+        var getByIdResult = await controller.GetById(createdVoucher.Id, CancellationToken.None);
+        var getByIdOk = Assert.IsType<OkObjectResult>(getByIdResult.Result);
+        Assert.Equal(StatusCodes.Status200OK, getByIdOk.StatusCode);
+
+        // Act 3: GET List -> 200 OK
+        var listResult = await controller.GetVouchers(new VoucherQuery(), CancellationToken.None);
+        var listOk = Assert.IsType<OkObjectResult>(listResult.Result);
+        var page = Assert.IsType<PagedResult<VoucherResponse>>(listOk.Value);
+        Assert.Equal(1, page.TotalCount);
+
+        // Act 4: PUT Update -> 200 OK
+        var updateResult = await controller.Update(
+            createdVoucher.Id,
+            new UpdateVoucherRequest("Draft 1 Updated", [new VoucherItemRequest(product2.Id, 8)]),
+            CancellationToken.None);
+        var updateOk = Assert.IsType<OkObjectResult>(updateResult.Result);
+        var updatedVoucher = Assert.IsType<VoucherResponse>(updateOk.Value);
+        Assert.Equal("Draft 1 Updated", updatedVoucher.Note);
+
+        // Act 5: DELETE -> 204 NoContent
+        var deleteResult = await controller.Delete(createdVoucher.Id, CancellationToken.None);
+        Assert.IsType<NoContentResult>(deleteResult);
+        Assert.Empty(uow.Vouchers);
+    }
+
+    [Fact]
+    public async Task VouchersController_IdorForbidden_MappedTo403ProblemDetails()
+    {
+        // Arrange
+        var (uow, _, warehouseB, product1, _, staffA, staffB) = SeedTestData();
+        var voucherInB = StockVoucher.Create("PN-B-IDOR", warehouseB.Id, VoucherType.Import, staffB.Id);
+        uow.Vouchers.Add(voucherInB);
+        uow.VoucherItems.Add(StockVoucherItem.Create(voucherInB.Id, product1.Id, 2));
+
+        var service = CreateVoucherService(uow, staffA.Id, UserRole.Staff);
+        var controller = new VouchersController(service);
+        var exceptionHandler = CreateExceptionHandler();
+
+        // Act
+        var forbiddenEx = await Assert.ThrowsAsync<ForbiddenException>(() =>
+            controller.Delete(voucherInB.Id, CancellationToken.None));
+        var problem = await ExecuteExceptionHandlerAsync(
+            exceptionHandler,
+            "DELETE",
+            $"/api/vouchers/{voucherInB.Id}",
+            forbiddenEx);
+
+        // Assert
+        Assert.Equal(403, problem.Status);
+        Assert.Equal("Forbidden", problem.Title);
+        Assert.Single(uow.Vouchers);
+    }
+
+    private static StockVoucher CreateApprovedVoucher(Guid warehouseId, Guid createdBy, Guid productId, string note)
+        => CreateVoucherWithStatus(warehouseId, createdBy, productId, VoucherStatus.Approved, note);
+
+    private static StockVoucher CreateVoucherWithStatus(
+        Guid warehouseId,
+        Guid createdBy,
+        Guid productId,
+        VoucherStatus status,
+        string note)
+    {
+        var voucher = StockVoucher.Create($"PN-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}", warehouseId, VoucherType.Import, createdBy, note);
         voucher.AddItem(productId, 5);
+        if (status == VoucherStatus.Draft)
+        {
+            return voucher;
+        }
+
         voucher.SubmitForApproval();
-        voucher.Approve(Guid.NewGuid(), DateTime.UtcNow);
+        if (status == VoucherStatus.Approved)
+        {
+            voucher.Approve(Guid.NewGuid(), DateTime.UtcNow);
+        }
+        else if (status == VoucherStatus.Rejected)
+        {
+            voucher.Reject(Guid.NewGuid(), "Không hợp lệ", DateTime.UtcNow);
+        }
+
         return voucher;
     }
 
