@@ -146,6 +146,44 @@ public class WarehouseAccessAndUserTests
             service.AssignWarehousesAsync(user.Id, new AssignWarehousesRequest([Guid.NewGuid()])));
     }
 
+    [Fact]
+    public async Task EnsureCanAccessWarehouseAsync_EmptyWarehouseId_ThrowsBadRequest()
+    {
+        // Arrange
+        var uow = new InMemoryUserUnitOfWork();
+        var currentUser = new FakeCurrentUserService(Guid.NewGuid(), UserRole.Staff);
+        var service = new WarehouseAccessService(currentUser, uow);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            service.EnsureCanAccessWarehouseAsync(Guid.Empty));
+    }
+
+    [Fact]
+    public void CurrentUserService_ReadsFallbackStandardNameIdentifierAndRoleClaims()
+    {
+        // Arrange
+        var expectedId = Guid.NewGuid();
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [
+                    new Claim(ClaimTypes.NameIdentifier, expectedId.ToString()),
+                    new Claim(ClaimTypes.Role, nameof(UserRole.Accountant))
+                ],
+                "Bearer"))
+        };
+        var service = new CurrentUserService(new HttpContextAccessor { HttpContext = context });
+
+        // Act
+        var userId = service.GetRequiredUserId();
+        var role = service.GetRequiredRole();
+
+        // Assert
+        Assert.Equal(expectedId, userId);
+        Assert.Equal(UserRole.Accountant, role);
+    }
+
     private sealed class FakeCurrentUserService : ICurrentUserService
     {
         public FakeCurrentUserService(Guid? userId, UserRole? role)
