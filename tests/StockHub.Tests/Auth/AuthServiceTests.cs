@@ -142,6 +142,106 @@ public class AuthServiceTests
             service.RefreshAsync(new RefreshTokenRequest(registered.RefreshToken)));
     }
 
+    [Fact]
+    public void Argon2PasswordHasher_SamePassword_GeneratesUniqueSalts()
+    {
+        // Arrange
+        const string password = "StockHub@123";
+
+        // Act
+        var hash1 = _passwordHasher.Hash(password);
+        var hash2 = _passwordHasher.Hash(password);
+
+        // Assert
+        Assert.NotEqual(hash1, hash2);
+        Assert.True(_passwordHasher.Verify(password, hash1));
+        Assert.True(_passwordHasher.Verify(password, hash2));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not-a-valid-phc-hash")]
+    [InlineData("$bcrypt$v=19$m=65536,t=4,p=2$c2FsdA==$aGFzaA==")]
+    [InlineData("$argon2id$v=19$m=65536,t=4,p=2$invalid_base64$hash")]
+    public void Argon2PasswordHasher_MalformedStoredHash_ReturnsFalse(string malformedHash)
+    {
+        // Arrange & Act
+        var result = _passwordHasher.Verify("StockHub@123", malformedHash);
+
+        // Assert
+        Assert.False(result);
+    }
+
+    [Fact]
+    public void JwtTokenService_ShortSecretKey_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var shortOptions = Options.Create(new JwtOptions { SecretKey = "too-short" });
+
+        // Act & Assert
+        Assert.Throws<InvalidOperationException>(() => new JwtTokenService(shortOptions));
+    }
+
+    [Fact]
+    public void JwtTokenService_HashToken_ProducesConsistentSha256Hex()
+    {
+        // Arrange
+        var rawToken = _jwtTokenService.GenerateRefreshToken();
+
+        // Act
+        var hash1 = _jwtTokenService.HashToken(rawToken);
+        var hash2 = _jwtTokenService.HashToken(rawToken);
+
+        // Assert
+        Assert.Equal(64, hash1.Length);
+        Assert.Equal(hash1, hash2);
+        Assert.NotEqual(rawToken, hash1);
+    }
+
+    [Fact]
+    public async Task LoginAsync_WithCaseInsensitiveEmail_Succeeds()
+    {
+        // Arrange
+        var uow = new InMemoryUnitOfWork();
+        uow.Users.Add(User.Create("staff_hn", "staff.hn@stockhub.local", "Thủ Kho", _passwordHasher.Hash("Pass@1234"), UserRole.Staff));
+        var service = new AuthService(uow, _passwordHasher, _jwtTokenService, NullLogger<AuthService>.Instance);
+
+        // Act
+        var response = await service.LoginAsync(new LoginRequest("STAFF.HN@STOCKHUB.LOCAL", "Pass@1234"));
+
+        // Assert
+        Assert.Equal("staff_hn", response.User.Username);
+        Assert.False(string.IsNullOrWhiteSpace(response.AccessToken));
+    }
+
+    [Fact]
+    public async Task LoginAsync_InactiveUser_ThrowsForbiddenException()
+    {
+        // Arrange
+        var uow = new InMemoryUnitOfWork();
+        var user = User.Create("locked_user", "locked@stockhub.local", "Locked", _passwordHasher.Hash("Pass@1234"), UserRole.Staff);
+        user.SetActive(false);
+        uow.Users.Add(user);
+        var service = new AuthService(uow, _passwordHasher, _jwtTokenService, NullLogger<AuthService>.Instance);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.LoginAsync(new LoginRequest("locked_user", "Pass@1234")));
+    }
+
+    [Fact]
+    public async Task RegisterAsync_DuplicateEmail_ThrowsConflictException()
+    {
+        // Arrange
+        var uow = new InMemoryUnitOfWork();
+        uow.Users.Add(User.Create("staff1", "dup@stockhub.local", "Staff 1", _passwordHasher.Hash("Pass@1234"), UserRole.Staff));
+        var service = new AuthService(uow, _passwordHasher, _jwtTokenService, NullLogger<AuthService>.Instance);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            service.RegisterAsync(new RegisterRequest("staff2", "DUP@stockhub.local", "Staff 2", "Pass@1234")));
+    }
+
     private sealed class InMemoryUnitOfWork : IUnitOfWork
     {
         public List<User> Users { get; } = new();
