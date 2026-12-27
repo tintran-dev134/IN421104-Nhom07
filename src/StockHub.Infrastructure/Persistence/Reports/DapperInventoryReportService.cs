@@ -59,8 +59,8 @@ public sealed class DapperInventoryReportService : IInventoryReportService
         const string countSql = """
             SELECT COUNT(*)
             FROM "Warehouses" w
-            WHERE (@WarehouseId IS NULL OR w."Id" = @WarehouseId)
-              AND (@Keyword IS NULL OR w."Code" ILIKE @Keyword OR w."Name" ILIKE @Keyword);
+            WHERE (@WarehouseId::uuid IS NULL OR w."Id" = @WarehouseId::uuid)
+              AND (@Keyword::text IS NULL OR w."Code" ILIKE @Keyword::text OR w."Name" ILIKE @Keyword::text);
             """;
 
         var dataSql = $"""
@@ -74,8 +74,8 @@ public sealed class DapperInventoryReportService : IInventoryReportService
             FROM "Warehouses" w
             LEFT JOIN "WarehouseStocks" ws ON ws."WarehouseId" = w."Id"
             LEFT JOIN "Products" p ON p."Id" = ws."ProductId"
-            WHERE (@WarehouseId IS NULL OR w."Id" = @WarehouseId)
-              AND (@Keyword IS NULL OR w."Code" ILIKE @Keyword OR w."Name" ILIKE @Keyword)
+            WHERE (@WarehouseId::uuid IS NULL OR w."Id" = @WarehouseId::uuid)
+              AND (@Keyword::text IS NULL OR w."Code" ILIKE @Keyword::text OR w."Name" ILIKE @Keyword::text)
             GROUP BY w."Id", w."Code", w."Name"
             ORDER BY {orderByClause}
             LIMIT @Limit OFFSET @Offset;
@@ -130,12 +130,12 @@ public sealed class DapperInventoryReportService : IInventoryReportService
             SELECT COUNT(*)
             FROM "StockVouchers" v
             INNER JOIN "Warehouses" w ON w."Id" = v."WarehouseId"
-            WHERE (@WarehouseId IS NULL OR v."WarehouseId" = @WarehouseId)
-              AND (@Type IS NULL OR v."Type" = @Type)
-              AND (@Status IS NULL OR v."Status" = @Status)
-              AND (@FromDate IS NULL OR v."CreatedAt" >= @FromDate)
-              AND (@ToDate IS NULL OR v."CreatedAt" <= @ToDate)
-              AND (@Keyword IS NULL OR v."VoucherCode" ILIKE @Keyword OR w."Code" ILIKE @Keyword OR w."Name" ILIKE @Keyword);
+            WHERE (@WarehouseId::uuid IS NULL OR v."WarehouseId" = @WarehouseId::uuid)
+              AND (@Type::text IS NULL OR v."Type" = @Type::text)
+              AND (@Status::text IS NULL OR v."Status" = @Status::text)
+              AND (@FromDate::timestamptz IS NULL OR v."CreatedAt" >= @FromDate::timestamptz)
+              AND (@ToDate::timestamptz IS NULL OR v."CreatedAt" <= @ToDate::timestamptz)
+              AND (@Keyword::text IS NULL OR v."VoucherCode" ILIKE @Keyword::text OR w."Code" ILIKE @Keyword::text OR w."Name" ILIKE @Keyword::text);
             """;
 
         var dataSql = $"""
@@ -153,12 +153,12 @@ public sealed class DapperInventoryReportService : IInventoryReportService
             FROM "StockVouchers" v
             INNER JOIN "Warehouses" w ON w."Id" = v."WarehouseId"
             LEFT JOIN "StockVoucherItems" vi ON vi."StockVoucherId" = v."Id"
-            WHERE (@WarehouseId IS NULL OR v."WarehouseId" = @WarehouseId)
-              AND (@Type IS NULL OR v."Type" = @Type)
-              AND (@Status IS NULL OR v."Status" = @Status)
-              AND (@FromDate IS NULL OR v."CreatedAt" >= @FromDate)
-              AND (@ToDate IS NULL OR v."CreatedAt" <= @ToDate)
-              AND (@Keyword IS NULL OR v."VoucherCode" ILIKE @Keyword OR w."Code" ILIKE @Keyword OR w."Name" ILIKE @Keyword)
+            WHERE (@WarehouseId::uuid IS NULL OR v."WarehouseId" = @WarehouseId::uuid)
+              AND (@Type::text IS NULL OR v."Type" = @Type::text)
+              AND (@Status::text IS NULL OR v."Status" = @Status::text)
+              AND (@FromDate::timestamptz IS NULL OR v."CreatedAt" >= @FromDate::timestamptz)
+              AND (@ToDate::timestamptz IS NULL OR v."CreatedAt" <= @ToDate::timestamptz)
+              AND (@Keyword::text IS NULL OR v."VoucherCode" ILIKE @Keyword::text OR w."Code" ILIKE @Keyword::text OR w."Name" ILIKE @Keyword::text)
             GROUP BY v."Id", v."VoucherCode", w."Code", w."Name", v."Type", v."Status", v."CreatedAt", v."ApprovedAt"
             ORDER BY {orderByClause}
             LIMIT @Limit OFFSET @Offset;
