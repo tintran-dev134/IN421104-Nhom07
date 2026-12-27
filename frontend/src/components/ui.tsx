@@ -306,7 +306,7 @@ export function Drawer({
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-[#101828]/40">
-      <div className="flex h-full w-full max-w-[660px] flex-col border-l border-[#e5e7eb] bg-white shadow-xl">
+      <div className="flex h-full w-full max-w-[820px] min-w-0 flex-col overflow-hidden border-l border-[#e5e7eb] bg-white shadow-xl">
         <div className="flex items-start justify-between gap-3 border-b border-[#e5e7eb] bg-[#f9fafb] px-6 py-4">
           <div className="min-w-0">
             <h2 className="text-[18px] font-bold text-[#101828]">{title}</h2>
@@ -321,7 +321,7 @@ export function Drawer({
             <X className="size-4" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+        <div className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">{children}</div>
         {footer && (
           <div className="flex items-center justify-end gap-2 border-t border-[#e5e7eb] bg-[#f9fafb] px-6 py-3">
             {footer}

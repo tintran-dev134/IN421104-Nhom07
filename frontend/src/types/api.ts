@@ -189,6 +189,34 @@ export interface ApprovalExecutionResponse {
   rejectionReason?: string | null
 }
 
+export interface ApprovalPreviewItem {
+  productId: string
+  productSku: string
+  productName: string
+  unit: string
+  quantity: number
+  availableStock: number
+}
+
+export interface ApprovalPreviewResponse {
+  voucherId: string
+  voucherCode: string
+  warehouseId: string
+  warehouseCode: string
+  warehouseName: string
+  type: VoucherTypeValue
+  status: VoucherStatusValue
+  note?: string | null
+  rejectionReason?: string | null
+  creatorFullName: string
+  creatorUsername: string
+  createdAt: string
+  expiresAt: string
+  isUsed: boolean
+  isExpired: boolean
+  items: ApprovalPreviewItem[]
+}
+
 export function getRoleLabel(role: UserRoleValue | string): string {
   if (role === UserRole.Manager || role === 'Manager') return 'Manager'
   if (role === UserRole.Accountant || role === 'Accountant') return 'Accountant'

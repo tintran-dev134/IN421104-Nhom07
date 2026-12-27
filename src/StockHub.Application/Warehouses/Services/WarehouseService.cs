@@ -5,6 +5,7 @@ using StockHub.Application.Common.Pagination;
 using StockHub.Application.Warehouses.DTOs;
 using StockHub.Application.Warehouses.Interfaces;
 using StockHub.Domain.Entities;
+using StockHub.Domain.Enums;
 using StockHub.Domain.Exceptions;
 
 namespace StockHub.Application.Warehouses.Services;
@@ -16,11 +17,16 @@ public sealed class WarehouseService : IWarehouseService
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<WarehouseService> _logger;
+    private readonly ICurrentUserService? _currentUserService;
 
-    public WarehouseService(IUnitOfWork unitOfWork, ILogger<WarehouseService> logger)
+    public WarehouseService(
+        IUnitOfWork unitOfWork,
+        ILogger<WarehouseService> logger,
+        ICurrentUserService? currentUserService = null)
     {
         _unitOfWork = unitOfWork;
         _logger = logger;
+        _currentUserService = currentUserService;
     }
 
     public async Task<PagedResult<WarehouseResponse>> GetWarehousesAsync(
@@ -29,12 +35,29 @@ public sealed class WarehouseService : IWarehouseService
     {
         ArgumentNullException.ThrowIfNull(query);
 
+        IReadOnlyList<Guid>? allowedWarehouseIds = null;
+        if (_currentUserService is { IsAuthenticated: true, Role: UserRole.Staff } currentUser)
+        {
+            var userId = currentUser.GetRequiredUserId();
+            var assignments = await _unitOfWork.Repository<UserWarehouse>().ListAsync(
+                uw => uw.UserId == userId,
+                asNoTracking: true,
+                cancellationToken: cancellationToken);
+
+            allowedWarehouseIds = assignments.Select(a => a.WarehouseId).ToList();
+            if (allowedWarehouseIds.Count == 0)
+            {
+                return PagedResult<WarehouseResponse>.Empty(query.PageNumber, query.PageSize);
+            }
+        }
+
         var keyword = query.Keyword?.Trim().ToLowerInvariant();
-        Expression<Func<Warehouse, bool>>? predicate = string.IsNullOrWhiteSpace(keyword)
-            ? null
-            : w => w.Code.ToLower().Contains(keyword)
-                   || w.Name.ToLower().Contains(keyword)
-                   || w.Address.ToLower().Contains(keyword);
+        Expression<Func<Warehouse, bool>>? predicate = w =>
+            (allowedWarehouseIds == null || allowedWarehouseIds.Contains(w.Id))
+            && (string.IsNullOrWhiteSpace(keyword)
+                || w.Code.ToLower().Contains(keyword)
+                || w.Name.ToLower().Contains(keyword)
+                || w.Address.ToLower().Contains(keyword));
 
         var orderBy = BuildOrderBy(query.SortBy, query.SortDescending);
 

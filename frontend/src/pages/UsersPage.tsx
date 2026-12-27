@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Plus, Power, Warehouse as WarehouseIcon } from 'lucide-react'
+import { Plus, Power, UserCog, Warehouse as WarehouseIcon } from 'lucide-react'
 import { ApiError, apiRequest, buildQueryString } from '../lib/api'
 import {
   UserRole,
@@ -35,6 +35,11 @@ export function UsersPage() {
   const [assignTarget, setAssignTarget] = useState<UserItem | null>(null)
   const [selectedWarehouseIds, setSelectedWarehouseIds] = useState<string[]>([])
   const [assigning, setAssigning] = useState(false)
+
+  // Change role modal
+  const [roleTarget, setRoleTarget] = useState<UserItem | null>(null)
+  const [nextRole, setNextRole] = useState<UserRoleValue>(UserRole.Staff)
+  const [updatingRole, setUpdatingRole] = useState(false)
 
   useEffect(() => {
     apiRequest<PagedResult<Warehouse>>('/api/warehouses?pageNumber=1&pageSize=50')
@@ -123,6 +128,36 @@ export function UsersPage() {
       setAssignTarget(null)
     } finally {
       setAssigning(false)
+    }
+  }
+
+  const openRoleModal = (u: UserItem) => {
+    setRoleTarget(u)
+    setNextRole(u.role)
+  }
+
+  const handleUpdateRole = async () => {
+    if (!roleTarget) return
+    setUpdatingRole(true)
+    try {
+      await apiRequest(`/api/users/${roleTarget.id}/role`, {
+        method: 'PATCH',
+        body: { role: nextRole },
+      })
+      setFeedback({
+        variant: 'success',
+        message: `Đã cập nhật vai trò cho ${roleTarget.fullName}.`,
+      })
+      setRoleTarget(null)
+      await loadUsers()
+    } catch (err) {
+      setFeedback({
+        variant: 'error',
+        message: err instanceof ApiError ? err.detail : 'Không thể đổi vai trò.',
+      })
+      setRoleTarget(null)
+    } finally {
+      setUpdatingRole(false)
     }
   }
 
@@ -242,6 +277,14 @@ export function UsersPage() {
                             Gán kho
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => openRoleModal(u)}
+                          className="inline-flex size-8 items-center justify-center rounded-[6px] text-[#475467] hover:bg-[#eef2ff] hover:text-[#1e40af]"
+                          title="Đổi vai trò"
+                        >
+                          <UserCog className="size-4" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => toggleStatus(u)}
@@ -413,6 +456,45 @@ export function UsersPage() {
               </label>
             )
           })}
+        </div>
+      </Modal>
+
+      {/* Change Role Modal */}
+      <Modal
+        open={Boolean(roleTarget)}
+        title={`Đổi vai trò — ${roleTarget?.fullName ?? ''}`}
+        description="Chọn vai trò mới cho tài khoản."
+        onClose={() => setRoleTarget(null)}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setRoleTarget(null)}
+              className="h-9 rounded-[8px] border border-[#e5e7eb] bg-white px-4 text-[13px] font-medium text-[#344054]"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={updatingRole}
+              onClick={handleUpdateRole}
+              className="h-9 rounded-[8px] bg-[#1e40af] px-4 text-[13px] font-semibold text-white disabled:opacity-60"
+            >
+              {updatingRole ? 'Đang lưu...' : 'Lưu vai trò'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-2">
+          <select
+            value={nextRole}
+            onChange={(e) => setNextRole(Number(e.target.value) as UserRoleValue)}
+            className="h-10 w-full rounded-[8px] border border-[#e5e7eb] bg-white px-3 text-[13px] font-medium text-[#101828]"
+          >
+            <option value={UserRole.Staff}>Thủ kho (Staff)</option>
+            <option value={UserRole.Accountant}>Kế toán (Accountant)</option>
+            <option value={UserRole.Manager}>Quản lý (Manager)</option>
+          </select>
         </div>
       </Modal>
     </div>

@@ -132,6 +132,95 @@ public sealed class ApprovalService : IApprovalService
             approvalLink);
     }
 
+    public async Task<ApprovalPreviewResponse> PreviewByTokenAsync(
+        string rawToken,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(rawToken))
+        {
+            throw new BadRequestException("Vui lòng cung cấp mã liên kết duyệt.");
+        }
+
+        var tokenHash = HashToken(rawToken);
+        var utcNow = DateTime.UtcNow;
+
+        var approvalToken = await _unitOfWork.Repository<ApprovalToken>().FirstOrDefaultAsync(
+                t => t.TokenHash == tokenHash,
+                asNoTracking: true,
+                cancellationToken: cancellationToken)
+            ?? throw new NotFoundException("Liên kết duyệt không tồn tại hoặc không hợp lệ.");
+
+        var voucher = await _unitOfWork.Repository<StockVoucher>().FirstOrDefaultAsync(
+                v => v.Id == approvalToken.StockVoucherId,
+                asNoTracking: true,
+                cancellationToken: cancellationToken)
+            ?? throw new NotFoundException("Không tìm thấy phiếu kho tương ứng.");
+
+        var warehouse = await _unitOfWork.Repository<Warehouse>().GetByIdAsync(
+            voucher.WarehouseId,
+            cancellationToken);
+
+        var creator = await _unitOfWork.Repository<User>().GetByIdAsync(
+            voucher.CreatedBy,
+            cancellationToken);
+
+        var items = await _unitOfWork.Repository<StockVoucherItem>().ListAsync(
+            i => i.StockVoucherId == voucher.Id,
+            asNoTracking: true,
+            cancellationToken: cancellationToken);
+
+        var productIds = items.Select(i => i.ProductId).Distinct().ToList();
+        var products = productIds.Count == 0
+            ? new Dictionary<Guid, Product>()
+            : (await _unitOfWork.Repository<Product>().ListAsync(
+                p => productIds.Contains(p.Id),
+                asNoTracking: true,
+                cancellationToken: cancellationToken))
+                .ToDictionary(p => p.Id);
+
+        var stocks = productIds.Count == 0
+            ? new Dictionary<Guid, int>()
+            : (await _unitOfWork.Repository<WarehouseStock>().ListAsync(
+                s => s.WarehouseId == voucher.WarehouseId && productIds.Contains(s.ProductId),
+                asNoTracking: true,
+                cancellationToken: cancellationToken))
+                .ToDictionary(s => s.ProductId, s => s.Quantity);
+
+        var previewItems = items
+            .Select(i =>
+            {
+                products.TryGetValue(i.ProductId, out var product);
+                stocks.TryGetValue(i.ProductId, out var available);
+                return new ApprovalPreviewItem(
+                    i.ProductId,
+                    product?.Sku ?? string.Empty,
+                    product?.Name ?? string.Empty,
+                    product?.Unit ?? string.Empty,
+                    i.Quantity,
+                    available);
+            })
+            .OrderBy(i => i.ProductSku)
+            .ToList();
+
+        return new ApprovalPreviewResponse(
+            voucher.Id,
+            voucher.VoucherCode,
+            voucher.WarehouseId,
+            warehouse?.Code ?? string.Empty,
+            warehouse?.Name ?? string.Empty,
+            voucher.Type,
+            voucher.Status,
+            voucher.Note,
+            voucher.RejectionReason,
+            creator?.FullName ?? creator?.Username ?? string.Empty,
+            creator?.Username ?? string.Empty,
+            voucher.CreatedAt,
+            approvalToken.ExpiresAt,
+            approvalToken.IsUsed,
+            approvalToken.ExpiresAt <= utcNow,
+            previewItems);
+    }
+
     public async Task<ApprovalExecutionResponse> ApproveAsync(
         ApproveVoucherRequest request,
         CancellationToken cancellationToken = default)

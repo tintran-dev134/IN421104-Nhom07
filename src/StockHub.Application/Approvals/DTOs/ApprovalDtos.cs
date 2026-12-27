@@ -43,3 +43,35 @@ public sealed record ApprovalExecutionResponse(
     Guid ProcessedBy,
     DateTime ProcessedAt,
     string? RejectionReason);
+
+/// <summary>
+/// Dòng mặt hàng trong bản xem trước phiếu cần duyệt kèm tồn kho hiện tại.
+/// </summary>
+public sealed record ApprovalPreviewItem(
+    Guid ProductId,
+    string ProductSku,
+    string ProductName,
+    string Unit,
+    int Quantity,
+    int AvailableStock);
+
+/// <summary>
+/// Thông tin chi tiết phiếu khi Kế toán mở liên kết duyệt một lần (chỉ đọc, không tiêu thụ token).
+/// </summary>
+public sealed record ApprovalPreviewResponse(
+    Guid VoucherId,
+    string VoucherCode,
+    Guid WarehouseId,
+    string WarehouseCode,
+    string WarehouseName,
+    VoucherType Type,
+    VoucherStatus Status,
+    string? Note,
+    string? RejectionReason,
+    string CreatorFullName,
+    string CreatorUsername,
+    DateTime CreatedAt,
+    DateTime ExpiresAt,
+    bool IsUsed,
+    bool IsExpired,
+    IReadOnlyList<ApprovalPreviewItem> Items);

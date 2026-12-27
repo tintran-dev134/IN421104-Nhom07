@@ -1,9 +1,15 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { CheckCircle2, KeyRound, ShieldAlert, XCircle } from 'lucide-react'
+import { CheckCircle2, FileSearch, KeyRound, ShieldAlert, XCircle } from 'lucide-react'
 import { ApiError, apiRequest } from '../lib/api'
-import { formatDateTime, type ApprovalExecutionResponse } from '../types/api'
-import { Alert, StatusBadge } from '../components/ui'
+import {
+  VoucherType,
+  formatDateTime,
+  formatNumber,
+  type ApprovalExecutionResponse,
+  type ApprovalPreviewResponse,
+} from '../types/api'
+import { Alert, StatusBadge, TypeBadge } from '../components/ui'
 
 function extractToken(input: string): string {
   const trimmed = input.trim()
@@ -23,6 +29,8 @@ function extractToken(input: string): string {
 export function ApprovalPage() {
   const [searchParams] = useSearchParams()
   const [token, setToken] = useState(() => searchParams.get('token') ?? '')
+  const [preview, setPreview] = useState<ApprovalPreviewResponse | null>(null)
+  const [loadingPreview, setLoadingPreview] = useState(false)
   const [reason, setReason] = useState('')
   const [showRejectBox, setShowRejectBox] = useState(false)
   const [processing, setProcessing] = useState(false)
@@ -31,12 +39,51 @@ export function ApprovalPage() {
     null,
   )
 
+  const loadPreview = useCallback(async (rawInput: string) => {
+    const cleanToken = extractToken(rawInput)
+    if (!cleanToken) return
+    setLoadingPreview(true)
+    setError(null)
+    try {
+      const res = await apiRequest<ApprovalPreviewResponse>(
+        `/api/approvals/preview?token=${encodeURIComponent(cleanToken)}`,
+      )
+      setPreview(res)
+    } catch (err) {
+      setPreview(null)
+      if (err instanceof ApiError) {
+        setError({
+          status: err.status,
+          title:
+            err.status === 404
+              ? 'Không tìm thấy liên kết duyệt'
+              : err.status === 400
+                ? 'Liên kết không hợp lệ'
+                : 'Không thể tải thông tin phiếu',
+          message: err.detail,
+        })
+      } else {
+        setError({ title: 'Lỗi kết nối', message: 'Không thể tải thông tin phiếu cần duyệt.' })
+      }
+    } finally {
+      setLoadingPreview(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const fromUrl = searchParams.get('token')
+    if (fromUrl) {
+      setToken(fromUrl)
+      void loadPreview(fromUrl)
+    }
+  }, [searchParams, loadPreview])
+
   const handleApprove = async () => {
     setError(null)
     setResult(null)
     const cleanToken = extractToken(token)
     if (!cleanToken) {
-      setError({ title: 'Thiếu token', message: 'Vui lòng nhập token từ liên kết duyệt một lần.' })
+      setError({ title: 'Thiếu mã duyệt', message: 'Vui lòng nhập liên kết hoặc mã duyệt phiếu.' })
       return
     }
     setProcessing(true)
@@ -47,6 +94,9 @@ export function ApprovalPage() {
       })
       setResult(res)
       setShowRejectBox(false)
+      setPreview((prev) =>
+        prev ? { ...prev, status: res.status, isUsed: true } : prev,
+      )
     } catch (err) {
       if (err instanceof ApiError) {
         const title =
@@ -71,7 +121,7 @@ export function ApprovalPage() {
     setResult(null)
     const cleanToken = extractToken(token)
     if (!cleanToken) {
-      setError({ title: 'Thiếu token', message: 'Vui lòng nhập token từ liên kết duyệt một lần.' })
+      setError({ title: 'Thiếu mã duyệt', message: 'Vui lòng nhập liên kết hoặc mã duyệt phiếu.' })
       return
     }
     if (!reason.trim()) {
@@ -86,6 +136,9 @@ export function ApprovalPage() {
       })
       setResult(res)
       setShowRejectBox(false)
+      setPreview((prev) =>
+        prev ? { ...prev, status: res.status, isUsed: true, rejectionReason: res.rejectionReason } : prev,
+      )
     } catch (err) {
       if (err instanceof ApiError) {
         const title =
@@ -103,8 +156,12 @@ export function ApprovalPage() {
     }
   }
 
+  const hasShortage =
+    preview?.type === VoucherType.Export &&
+    preview.items.some((item) => item.quantity > item.availableStock)
+
   return (
-    <div className="mx-auto max-w-[640px] space-y-6">
+    <div className="mx-auto max-w-[760px] space-y-6">
       <div>
         <h1 className="text-[24px] font-bold tracking-tight text-[#101828]">
           Duyệt phiếu qua liên kết 1 lần
@@ -143,19 +200,141 @@ export function ApprovalPage() {
         </div>
       )}
 
-      <div className="space-y-5 rounded-[12px] border border-[#e5e7eb] bg-white p-6">
+      {/* Token Input Card */}
+      <div className="space-y-4 rounded-[12px] border border-[#e5e7eb] bg-white p-6">
         <div>
           <label className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-[#101828]">
             <KeyRound className="size-4 text-[#1e40af]" />
-            <span>Token duyệt một lần</span>
+            <span>Liên kết hoặc mã duyệt một lần</span>
           </label>
-          <input
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="Dán raw token từ liên kết duyệt..."
-            className="h-11 w-full rounded-[8px] border border-[#e5e7eb] bg-white px-3 font-mono text-[13px] text-[#101828] focus:border-[#1e40af] focus:ring-2 focus:ring-[#1e40af]/15 focus:outline-none"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder="Dán đường dẫn duyệt hoặc mã token..."
+              className="h-11 min-w-[240px] flex-1 rounded-[8px] border border-[#e5e7eb] bg-white px-3 font-mono text-[13px] text-[#101828] focus:border-[#1e40af] focus:ring-2 focus:ring-[#1e40af]/15 focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={loadingPreview || !token.trim()}
+              onClick={() => loadPreview(token)}
+              className="inline-flex h-11 items-center gap-2 rounded-[8px] border border-[#e5e7eb] bg-white px-4 text-[13px] font-semibold text-[#1e40af] hover:bg-[#eef2ff] disabled:opacity-50"
+            >
+              <FileSearch className="size-4" />
+              <span>{loadingPreview ? 'Đang tải...' : 'Xem chi tiết phiếu'}</span>
+            </button>
+          </div>
         </div>
+
+        {/* Voucher Preview Details */}
+        {preview && (
+          <div className="space-y-4 rounded-[10px] border border-[#e5e7eb] bg-[#f9fafb] p-4 text-[13px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[15px] font-bold text-[#1e40af]">
+                  {preview.voucherCode}
+                </span>
+                <TypeBadge type={preview.type} />
+                <StatusBadge status={preview.status} />
+              </div>
+              {preview.isUsed ? (
+                <span className="rounded-[6px] border border-[#fecdca] bg-[#fef3f2] px-2 py-0.5 text-[12px] font-semibold text-[#b42318]">
+                  Liên kết đã sử dụng
+                </span>
+              ) : preview.isExpired ? (
+                <span className="rounded-[6px] border border-[#fedf89] bg-[#fffaeb] px-2 py-0.5 text-[12px] font-semibold text-[#b54708]">
+                  Liên kết đã hết hạn
+                </span>
+              ) : (
+                <span className="rounded-[6px] border border-[#abefc6] bg-[#ecfdf3] px-2 py-0.5 text-[12px] font-semibold text-[#027a48]">
+                  Sẵn sàng xử lý
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <p className="text-[12px] text-[#667085]">Kho hàng</p>
+                <p className="font-semibold text-[#101828]">
+                  {preview.warehouseCode} — {preview.warehouseName}
+                </p>
+              </div>
+              <div>
+                <p className="text-[12px] text-[#667085]">Người lập phiếu</p>
+                <p className="font-semibold text-[#101828]">
+                  {preview.creatorFullName} ({preview.creatorUsername})
+                </p>
+              </div>
+              <div>
+                <p className="text-[12px] text-[#667085]">Ngày tạo</p>
+                <p className="font-medium text-[#101828] tabular-nums">
+                  {formatDateTime(preview.createdAt)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[12px] text-[#667085]">Hạn liên kết</p>
+                <p className="font-medium text-[#101828] tabular-nums">
+                  {formatDateTime(preview.expiresAt)}
+                </p>
+              </div>
+            </div>
+
+            {preview.note && (
+              <div>
+                <p className="text-[12px] text-[#667085]">Ghi chú</p>
+                <p className="mt-0.5 text-[#101828]">{preview.note}</p>
+              </div>
+            )}
+
+            {hasShortage && !preview.isUsed && (
+              <Alert
+                variant="error"
+                title="Cảnh báo tồn kho không đủ"
+                message="Có mặt hàng có số lượng xuất lớn hơn tồn kho hiện tại. Phiếu sẽ không được duyệt để đảm bảo tồn kho không bị âm."
+              />
+            )}
+
+            <div className="overflow-hidden rounded-[8px] border border-[#e5e7eb] bg-white">
+              <table className="w-full text-left text-[13px]">
+                <thead className="border-b border-[#e5e7eb] bg-[#f9fafb] text-[12px] font-semibold text-[#475467]">
+                  <tr>
+                    <th className="px-3 py-2">SKU</th>
+                    <th className="px-3 py-2">Sản phẩm</th>
+                    <th className="px-3 py-2 text-right">Số lượng</th>
+                    <th className="px-3 py-2 text-right">Tồn kho hiện tại</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e7eb]">
+                  {preview.items.map((item) => {
+                    const isShort =
+                      preview.type === VoucherType.Export && item.quantity > item.availableStock
+                    return (
+                      <tr key={item.productId} className={isShort ? 'bg-[#fef3f2]/60' : ''}>
+                        <td className="px-3 py-2 font-mono text-[12px] font-semibold text-[#1e40af]">
+                          {item.productSku}
+                        </td>
+                        <td className="px-3 py-2 font-medium text-[#101828]">
+                          {item.productName}{' '}
+                          <span className="text-[12px] text-[#667085]">({item.unit})</span>
+                        </td>
+                        <td
+                          className={`px-3 py-2 text-right font-semibold tabular-nums ${
+                            isShort ? 'text-[#b42318]' : 'text-[#101828]'
+                          }`}
+                        >
+                          {formatNumber(item.quantity)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-[#475467] tabular-nums">
+                          {formatNumber(item.availableStock)}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         <div className="flex items-start gap-2.5 rounded-[8px] border border-[#e5e7eb] bg-[#f9fafb] p-3 text-[12px] text-[#475467]">
           <ShieldAlert className="mt-0.5 size-4 shrink-0 text-[#1e40af]" />
@@ -189,7 +368,7 @@ export function ApprovalPage() {
             className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[8px] bg-[#1e40af] px-4 text-[13px] font-semibold text-white transition hover:bg-[#1d4ed8] disabled:opacity-60"
           >
             <CheckCircle2 className="size-4" />
-            <span>{processing ? 'Đang xử lý...' : 'Duyệt phiếu (Approve)'}</span>
+            <span>{processing ? 'Đang xử lý...' : 'Duyệt phiếu'}</span>
           </button>
 
           {!showRejectBox ? (
@@ -200,7 +379,7 @@ export function ApprovalPage() {
               className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[8px] border border-[#fecdca] bg-white px-4 text-[13px] font-semibold text-[#b42318] transition hover:bg-[#fef3f2] disabled:opacity-60"
             >
               <XCircle className="size-4" />
-              <span>Từ chối (Reject)</span>
+              <span>Từ chối phiếu</span>
             </button>
           ) : (
             <button

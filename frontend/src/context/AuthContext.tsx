@@ -18,6 +18,12 @@ interface AuthContextValue {
   isStaff: boolean
   isAccountant: boolean
   login: (usernameOrEmail: string, password: string) => Promise<AuthUser>
+  register: (input: {
+    username: string
+    email: string
+    fullName: string
+    password: string
+  }) => Promise<AuthUser>
   logout: () => Promise<void>
   hasRole: (...roles: UserRoleValue[]) => boolean
 }
@@ -47,6 +53,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result.user
   }, [])
 
+  const register = useCallback(
+    async (input: { username: string; email: string; fullName: string; password: string }) => {
+      const result = await apiRequest<AuthResponse>('/api/auth/register', {
+        method: 'POST',
+        body: input,
+        skipAuth: true,
+      })
+      writeStoredAuth(result)
+      setAuth(result)
+      return result.user
+    },
+    [],
+  )
+
   const logout = useCallback(async () => {
     const current = readStoredAuth()
     try {
@@ -75,10 +95,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isStaff: role === UserRole.Staff,
       isAccountant: role === UserRole.Accountant,
       login,
+      register,
       logout,
       hasRole: (...roles) => Boolean(role && roles.includes(role)),
     }
-  }, [auth, login, logout])
+  }, [auth, login, register, logout])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

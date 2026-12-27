@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowUpDown, Layers, Package, Warehouse as WarehouseIcon } from 'lucide-react'
+import { ArrowUpDown, Layers, Package, Wallet, Warehouse as WarehouseIcon } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
 import { ApiError, apiRequest, buildQueryString } from '../lib/api'
 import {
+  formatCurrencyVnd,
   formatDateTime,
   formatNumber,
+  type InventorySummaryReportItem,
   type PagedResult,
   type Warehouse,
   type WarehouseStock,
@@ -11,8 +14,15 @@ import {
 import { Alert, Pagination, SearchInput } from '../components/ui'
 
 export function InventoryPage() {
+  const { isManager, isAccountant } = useAuth()
+  const canViewSummary = isManager || isAccountant
+
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [data, setData] = useState<PagedResult<WarehouseStock> | null>(null)
+  const [summaryTotals, setSummaryTotals] = useState<{
+    totalQuantity: number
+    totalStockValue: number
+  } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -28,6 +38,26 @@ export function InventoryPage() {
       .then((res) => setWarehouses(res.items))
       .catch(() => {})
   }, [])
+
+  useEffect(() => {
+    if (!canViewSummary) {
+      setSummaryTotals(null)
+      return
+    }
+    const qs = buildQueryString({
+      warehouseId: warehouseId || undefined,
+      pageNumber: 1,
+      pageSize: 50,
+    })
+    apiRequest<PagedResult<InventorySummaryReportItem>>(`/api/inventory/reports/summary${qs}`)
+      .then((res) => {
+        setSummaryTotals({
+          totalQuantity: res.items.reduce((sum, item) => sum + item.totalQuantity, 0),
+          totalStockValue: res.items.reduce((sum, item) => sum + item.totalStockValue, 0),
+        })
+      })
+      .catch(() => setSummaryTotals(null))
+  }, [canViewSummary, warehouseId])
 
   const loadStocks = useCallback(async () => {
     setLoading(true)
@@ -83,29 +113,43 @@ export function InventoryPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-[12px] border border-[#e5e7eb] bg-white p-5">
           <div className="flex items-center justify-between text-[#475467]">
+            <span className="text-[13px] font-medium">
+              {canViewSummary ? 'Tổng tồn kho' : 'Tổng số lượng (trang này)'}
+            </span>
+            <Layers className="size-[18px] text-[#1e40af]" />
+          </div>
+          <p className="mt-3 text-[28px] font-bold text-[#101828] tabular-nums">
+            {formatNumber(summaryTotals ? summaryTotals.totalQuantity : pageTotalQty)}
+          </p>
+        </div>
+        {canViewSummary ? (
+          <div className="rounded-[12px] border border-[#e5e7eb] bg-white p-5">
+            <div className="flex items-center justify-between text-[#475467]">
+              <span className="text-[13px] font-medium">Tổng giá trị tồn kho</span>
+              <Wallet className="size-[18px] text-[#1e40af]" />
+            </div>
+            <p className="mt-3 text-[24px] font-bold text-[#101828] tabular-nums">
+              {formatCurrencyVnd(summaryTotals?.totalStockValue ?? 0)}
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-[12px] border border-[#e5e7eb] bg-white p-5">
+            <div className="flex items-center justify-between text-[#475467]">
+              <span className="text-[13px] font-medium">Kho hiển thị</span>
+              <WarehouseIcon className="size-[18px] text-[#1e40af]" />
+            </div>
+            <p className="mt-3 text-[28px] font-bold text-[#101828] tabular-nums">
+              {formatNumber(distinctWarehousesOnPage || warehouses.length)}
+            </p>
+          </div>
+        )}
+        <div className="rounded-[12px] border border-[#e5e7eb] bg-white p-5">
+          <div className="flex items-center justify-between text-[#475467]">
             <span className="text-[13px] font-medium">Tổng dòng tồn kho</span>
             <Package className="size-[18px] text-[#1e40af]" />
           </div>
           <p className="mt-3 text-[28px] font-bold text-[#101828] tabular-nums">
             {formatNumber(data?.totalCount ?? 0)}
-          </p>
-        </div>
-        <div className="rounded-[12px] border border-[#e5e7eb] bg-white p-5">
-          <div className="flex items-center justify-between text-[#475467]">
-            <span className="text-[13px] font-medium">Tổng số lượng (trang này)</span>
-            <Layers className="size-[18px] text-[#1e40af]" />
-          </div>
-          <p className="mt-3 text-[28px] font-bold text-[#101828] tabular-nums">
-            {formatNumber(pageTotalQty)}
-          </p>
-        </div>
-        <div className="rounded-[12px] border border-[#e5e7eb] bg-white p-5">
-          <div className="flex items-center justify-between text-[#475467]">
-            <span className="text-[13px] font-medium">Kho hiển thị</span>
-            <WarehouseIcon className="size-[18px] text-[#1e40af]" />
-          </div>
-          <p className="mt-3 text-[28px] font-bold text-[#101828] tabular-nums">
-            {formatNumber(distinctWarehousesOnPage || warehouses.length)}
           </p>
         </div>
       </div>

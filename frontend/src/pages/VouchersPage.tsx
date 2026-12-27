@@ -8,7 +8,6 @@ import {
   VoucherType,
   formatDateTime,
   formatNumber,
-  type NotificationChannelValue,
   type PagedResult,
   type Product,
   type SubmitApprovalResponse,
@@ -32,6 +31,7 @@ export function VouchersPage() {
   const canMutate = isStaff || isManager
 
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+  const [warehousesLoaded, setWarehousesLoaded] = useState(false)
   const [products, setProducts] = useState<Product[]>([])
   const [data, setData] = useState<PagedResult<VoucherResponse> | null>(null)
   const [loading, setLoading] = useState(true)
@@ -67,7 +67,6 @@ export function VouchersPage() {
   // Submit Approval Modal
   const [submitTarget, setSubmitTarget] = useState<VoucherResponse | null>(null)
   const [accountantEmail, setAccountantEmail] = useState('thanhduy@stockhub.local')
-  const [channel, setChannel] = useState<NotificationChannelValue>(NotificationChannelType.Email)
   const [submittingApproval, setSubmittingApproval] = useState(false)
   const [approvalResult, setApprovalResult] = useState<SubmitApprovalResponse | null>(null)
   const [copied, setCopied] = useState(false)
@@ -82,6 +81,7 @@ export function VouchersPage() {
         setProducts(pRes.items)
       })
       .catch(() => {})
+      .finally(() => setWarehousesLoaded(true))
   }, [])
 
   const loadVouchers = useCallback(async () => {
@@ -212,7 +212,7 @@ export function VouchersPage() {
           method: 'POST',
           body: {
             accountantEmail: accountantEmail.trim(),
-            channel,
+            channel: NotificationChannelType.Log,
             approvalBaseUrl,
           },
         },
@@ -252,14 +252,23 @@ export function VouchersPage() {
         {canMutate && (
           <button
             type="button"
+            disabled={isStaff && warehousesLoaded && warehouses.length === 0}
             onClick={openCreate}
-            className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1e40af] px-4 text-[13px] font-semibold text-white transition hover:bg-[#1d4ed8]"
+            className="inline-flex h-10 items-center gap-2 rounded-[8px] bg-[#1e40af] px-4 text-[13px] font-semibold text-white transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Plus className="size-4" />
             <span>Tạo phiếu nháp</span>
           </button>
         )}
       </div>
+
+      {isStaff && warehousesLoaded && warehouses.length === 0 && (
+        <Alert
+          variant="error"
+          title="Chưa được phân công kho"
+          message="Tài khoản của bạn chưa được gán kho nào nên không thể xem tồn kho hoặc tạo phiếu nhập/xuất. Vui lòng liên hệ Quản lý."
+        />
+      )}
 
       {feedback && (
         <Alert
@@ -530,7 +539,7 @@ export function VouchersPage() {
 
             <div className="space-y-2 rounded-[10px] border border-[#e5e7eb] bg-[#f9fafb] p-3">
               {formItems.map((row, idx) => (
-                <div key={idx} className="flex items-center gap-2">
+                <div key={idx} className="flex min-w-0 items-center gap-2">
                   <select
                     value={row.productId}
                     onChange={(e) =>
@@ -540,7 +549,7 @@ export function VouchersPage() {
                         ),
                       )
                     }
-                    className="h-9 flex-1 rounded-[8px] border border-[#e5e7eb] bg-white px-2.5 text-[13px]"
+                    className="h-9 min-w-0 flex-1 truncate rounded-[8px] border border-[#e5e7eb] bg-white px-2.5 text-[13px]"
                   >
                     <option value="">-- Chọn sản phẩm --</option>
                     {products.map((p) => (
@@ -560,13 +569,13 @@ export function VouchersPage() {
                         ),
                       )
                     }
-                    className="h-9 w-24 rounded-[8px] border border-[#e5e7eb] bg-white px-2.5 text-right text-[13px] tabular-nums"
+                    className="h-9 w-24 shrink-0 rounded-[8px] border border-[#e5e7eb] bg-white px-2.5 text-right text-[13px] tabular-nums"
                   />
                   {formItems.length > 1 && (
                     <button
                       type="button"
                       onClick={() => setFormItems((prev) => prev.filter((_, i) => i !== idx))}
-                      className="inline-flex size-9 items-center justify-center rounded-[8px] text-[#b42318] hover:bg-[#fef3f2]"
+                      className="inline-flex size-9 shrink-0 items-center justify-center rounded-[8px] text-[#b42318] hover:bg-[#fef3f2]"
                     >
                       <Trash2 className="size-4" />
                     </button>
@@ -790,20 +799,10 @@ export function VouchersPage() {
                 className="h-10 w-full rounded-[8px] border border-[#e5e7eb] bg-white px-3 text-[13px]"
               />
             </div>
-            <div>
-              <label className="mb-1.5 block text-[13px] font-semibold text-[#101828]">
-                Kênh gửi thông báo
-              </label>
-              <select
-                value={channel}
-                onChange={(e) => setChannel(Number(e.target.value) as NotificationChannelValue)}
-                className="h-10 w-full rounded-[8px] border border-[#e5e7eb] bg-white px-3 text-[13px]"
-              >
-                <option value={NotificationChannelType.Email}>Email</option>
-                <option value={NotificationChannelType.InApp}>In-App</option>
-                <option value={NotificationChannelType.Log}>Log</option>
-              </select>
-            </div>
+            <p className="rounded-[8px] border border-[#e5e7eb] bg-[#f9fafb] px-3 py-2.5 text-[12px] text-[#475467]">
+              Sau khi gửi, hệ thống sẽ tạo liên kết duyệt một lần trên màn hình để bạn sao chép gửi
+              cho Kế toán và đồng thời ghi nhật ký hệ thống tại máy chủ.
+            </p>
           </form>
         )}
       </Modal>

@@ -39,6 +39,23 @@ public sealed class ApprovalController : ControllerBase
     }
 
     /// <summary>
+    /// Xem chi tiết phiếu kho theo token một lần (chỉ đọc, không tiêu thụ token).
+    /// </summary>
+    [HttpGet("preview")]
+    [Authorize(Policy = "RequireAccountant")]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(typeof(ApprovalPreviewResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ApprovalPreviewResponse>> Preview(
+        [FromQuery] string token,
+        CancellationToken cancellationToken)
+    {
+        var result = await _approvalService.PreviewByTokenAsync(token, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
     /// Kế toán duyệt phiếu qua liên kết một lần: cập nhật tồn kho bằng Strategy Pattern + xmin,
     /// đảm bảo tồn kho >= 0 và vô hiệu hóa token sau 1 lần sử dụng.
     /// </summary>
