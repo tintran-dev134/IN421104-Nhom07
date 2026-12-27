@@ -12,6 +12,10 @@ public interface IApprovalService
         SubmitApprovalRequest request,
         CancellationToken cancellationToken = default);
 
+    Task<ApprovalPreviewResponse> PreviewByTokenAsync(
+        string rawToken,
+        CancellationToken cancellationToken = default);
+
     Task<ApprovalExecutionResponse> ApproveAsync(
         ApproveVoucherRequest request,
         CancellationToken cancellationToken = default);
